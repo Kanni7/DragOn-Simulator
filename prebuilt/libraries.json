@@ -1,0 +1,157 @@
+[
+  {
+    "name": "Adafruit BusIO",
+    "version": "1.17.4",
+    "author": "Adafruit",
+    "sentence": "This is a library for abstracting away UART, I2C and SPI interfacing",
+    "includes": [
+      "Adafruit_BusIO_Register.h",
+      "Adafruit_GenericDevice.h",
+      "Adafruit_I2CDevice.h",
+      "Adafruit_I2CRegister.h",
+      "Adafruit_SPIDevice.h"
+    ]
+  },
+  {
+    "name": "Adafruit FT6206 Library",
+    "version": "1.1.1",
+    "author": "Adafruit",
+    "sentence": "Arduino library for FT6206-based Capacitive touch screen",
+    "includes": [
+      "Adafruit_FT6206.h"
+    ]
+  },
+  {
+    "name": "Adafruit GFX Library",
+    "version": "2.0.0",
+    "author": "Adafruit",
+    "sentence": "Adafruit GFX graphics core library, this is the 'core' class that all our other graphics libraries derive from.",
+    "includes": [
+      "Adafruit_GFX.h",
+      "Adafruit_GrayOLED.h",
+      "Adafruit_SPITFT.h",
+      "Adafruit_SPITFT_Macros.h",
+      "gfxfont.h"
+    ]
+  },
+  {
+    "name": "Adafruit ILI9341",
+    "version": "1.7.1",
+    "author": "Adafruit",
+    "sentence": "Library for Adafruit ILI9341 displays",
+    "includes": [
+      "Adafruit_ILI9341.h"
+    ]
+  },
+  {
+    "name": "Adafruit NeoPixel",
+    "version": "1.15.6",
+    "author": "Adafruit",
+    "sentence": "Arduino library for controlling single-wire-based LED pixels and strip.",
+    "includes": [
+      "Adafruit_NeoPixel.h"
+    ]
+  },
+  {
+    "name": "Adafruit SSD1306",
+    "version": "2.5.18",
+    "author": "Adafruit",
+    "sentence": "SSD1306 oled driver library for monochrome 128x64 and 128x32 displays",
+    "includes": [
+      "Adafruit_SSD1306.h",
+      "splash.h"
+    ]
+  },
+  {
+    "name": "Adafruit Unified Sensor",
+    "version": "1.1.15",
+    "author": "Adafruit <info@adafruit.com>",
+    "sentence": "Required for all Adafruit Unified Sensor based libraries.",
+    "includes": [
+      "Adafruit_Sensor.h"
+    ]
+  },
+  {
+    "name": "DHT sensor library",
+    "version": "1.4.7",
+    "author": "Adafruit",
+    "sentence": "Arduino library for DHT11, DHT22, etc Temp & Humidity Sensors",
+    "includes": [
+      "DHT.h",
+      "DHT_U.h"
+    ]
+  },
+  {
+    "name": "Keypad",
+    "version": "3.1.1",
+    "author": "Mark Stanley, Alexander Brevig",
+    "sentence": "Keypad is a library for using matrix style keypads with the Arduino.",
+    "includes": [
+      "Key.h",
+      "Keypad.h"
+    ]
+  },
+  {
+    "name": "LiquidCrystal",
+    "version": "1.0.7",
+    "author": "Arduino, Adafruit",
+    "sentence": "Allows communication with alphanumerical liquid crystal displays (LCDs).",
+    "includes": [
+      "LiquidCrystal.h"
+    ]
+  },
+  {
+    "name": "LiquidCrystal I2C",
+    "version": "1.1.2",
+    "author": "Frank de Brabander",
+    "sentence": "A library for I2C LCD displays.",
+    "includes": [
+      "LiquidCrystal_I2C.h"
+    ]
+  },
+  {
+    "name": "RTClib",
+    "version": "2.1.4",
+    "author": "Adafruit",
+    "sentence": "A fork of Jeelab's fantastic RTC library",
+    "includes": [
+      "RTClib.h"
+    ]
+  },
+  {
+    "name": "SD",
+    "version": "1.3.0",
+    "author": "Arduino, SparkFun",
+    "sentence": "Enables reading and writing on SD cards.",
+    "includes": [
+      "SD.h"
+    ]
+  },
+  {
+    "name": "Servo",
+    "version": "1.3.0",
+    "author": "Michael Margolis, Arduino",
+    "sentence": "Allows Arduino boards to control a variety of servo motors.",
+    "includes": [
+      "Servo.h"
+    ]
+  },
+  {
+    "name": "SevSeg",
+    "version": "3.7.0",
+    "author": "Dean Reading <deanreading@hotmail.com>",
+    "sentence": "Turns your Arduino into a seven segment display controller!",
+    "includes": [
+      "SevSeg.h"
+    ]
+  },
+  {
+    "name": "U8glib",
+    "version": "1.19.1",
+    "author": "oliver <olikraus@gmail.com>",
+    "sentence": "A library for monochrome TFTs and OLEDs",
+    "includes": [
+      "U8glib.h"
+    ]
+  }
+]

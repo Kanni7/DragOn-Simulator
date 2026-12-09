@@ -12,6 +12,7 @@ import { RealtimeLoop } from '../src/sim/realtime.mjs';
 import { parseDiagram } from '../src/sim/diagram.mjs';
 import { partPins } from '../src/sim/parts/index.mjs';
 import { CodeEditor } from './editor.mjs';
+import { backend, isStatic } from './backend.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import {
   BOARD_IDS, BOARD_KEYS, BOARD_TYPES, CATALOG, CATEGORIES, CONTROLS, PROPS, WIRE_COLORS, newDiagram, newSketch,
@@ -53,7 +54,7 @@ const TAGS = {
 };
 
 let projects = [];
-let mine = [];           // the user's own projects (my-projects/)
+let mine = [];           // the user's own projects (my-projects/, or this browser in the online demo)
 let project = null;      // { kind: 'example' | 'mine', slug, key, meta, original, files, active }
 let diagram = null;      // parsed diagram.json, or null while it is invalid
 const partEls = new Map();
@@ -77,12 +78,6 @@ function setStatus(text, kind = '') {
 function showError(err) {
   setStatus(`Error: ${err.message ?? err}`, 'error');
   console.error(err);
-}
-
-async function fetchJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  return res.json();
 }
 
 // ---------------------------------------------------------------- editor
@@ -269,16 +264,12 @@ async function saveNow({ announce = false } = {}) {
   const files = { ...target.files };
   const board = boardKey();
   savePromise = (async () => {
-    const res = await fetch(`/api/my-projects/${target.slug}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files, board }),
-    });
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.log || result.error || `HTTP ${res.status}`);
+    const result = await backend.saveMine(target.slug, { files, board });
     target.original = files;
     target.meta.board = result.board;
     if (target === project) {
       updateEdited();
-      if (announce) setStatus(`Saved · my-projects/${target.slug}`, 'ok');
+      if (announce) setStatus(`Saved · ${backend.where(target.slug)}`, 'ok');
     }
   })();
   return savePromise;
@@ -287,9 +278,7 @@ async function saveNow({ announce = false } = {}) {
 // Leaving the page with unsaved changes: send them anyway.
 window.addEventListener('pagehide', () => {
   if (project?.kind !== 'mine' || !Object.keys(project.files).some(isFileEdited)) return;
-  fetch(`/api/my-projects/${project.slug}`, {
-    method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: project.files, board: boardKey() }),
-  }).catch(() => {});
+  backend.saveMineOnExit(project.slug, { files: project.files, board: boardKey() });
 });
 
 // ---- Library Manager
@@ -324,11 +313,16 @@ function renderLibraries() {
 
   const search = el('input', { className: 'lib-filter', placeholder: 'Search the Arduino library index (e.g. "Adafruit NeoPixel")', type: 'search' });
   const results = el('ul', { className: 'lib-list' });
-  nodes.push(
-    el('h3', { textContent: 'Add a library' }),
-    el('p', { className: 'muted', textContent: 'Installing downloads the library from the Arduino library index (needs internet). Searching uses the index saved on this computer.' }),
-    search, results,
-  );
+  if (isStatic) {
+    nodes.push(el('h3', { textContent: 'Add a library' }),
+      el('p', { className: 'muted', textContent: 'Adding libraries needs the local version of the simulator (npm start in rel-simulator/). This online demo lists the libraries the local version comes with.' }));
+  } else {
+    nodes.push(
+      el('h3', { textContent: 'Add a library' }),
+      el('p', { className: 'muted', textContent: 'Installing downloads the library from the Arduino library index (needs internet). Searching uses the index saved on this computer.' }),
+      search, results,
+    );
+  }
   ui.libraries.replaceChildren(...nodes);
 
   const showInstalled = () => {
@@ -343,7 +337,7 @@ function renderLibraries() {
     if (!shown.length) list.replaceChildren(el('li', { className: 'muted', textContent: installedCache ? 'No match.' : 'Loading…' }));
   };
   const loadInstalled = async (force) => {
-    if (!installedCache || force) installedCache = await fetchJson('/api/libraries');
+    if (!installedCache || force) installedCache = await backend.libraries();
     showInstalled();
   };
   loadInstalled().catch((err) => list.replaceChildren(el('li', { className: 'muted', textContent: `Could not list libraries: ${err.message}` })));
@@ -357,7 +351,7 @@ function renderLibraries() {
       if (q.length < 2) { results.replaceChildren(); return; }
       results.replaceChildren(el('li', { className: 'muted', textContent: 'Searching…' }));
       try {
-        const found = await fetchJson(`/api/libraries/search?q=${encodeURIComponent(q)}`);
+        const found = await backend.searchLibraries(q);
         if (search.value.trim() !== q) return;
         const have = new Map((installedCache ?? []).map((l) => [l.name, l.version]));
         results.replaceChildren(...found.map((l) => {
@@ -367,11 +361,7 @@ function renderLibraries() {
             button.disabled = true;
             button.textContent = 'Installing…';
             try {
-              const res = await fetch('/api/libraries/install', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: l.name, version: l.version }),
-              });
-              const out = await res.json();
-              if (!res.ok || !out.ok) throw new Error(out.log || `HTTP ${res.status}`);
+              await backend.installLibrary(l.name, l.version);
               button.textContent = 'Installed';
               setStatus(`Installed ${l.name} ${l.version}`, 'ok');
               await loadInstalled(true);
@@ -396,7 +386,7 @@ function renderLibraries() {
 // ---------------------------------------------------------------- projects
 
 async function init() {
-  [projects, mine] = await Promise.all([fetchJson('/api/projects'), fetchJson('/api/my-projects').catch(() => [])]);
+  [projects, mine] = await Promise.all([backend.listProjects(), backend.listMine().catch(() => [])]);
   renderProjectSelect();
   ui.select.addEventListener('change', () => {
     if (ui.select.value === NEW_PROJECT) {
@@ -438,7 +428,7 @@ async function openProject(kind, slug, { force = false } = {}) {
   const token = ++loadToken;
   stopSimulation();
   setStatus('Loading…');
-  const data = await fetchJson(kind === 'mine' ? `/api/my-projects/${encodeURIComponent(slug)}` : `/api/projects/${encodeURIComponent(slug)}`);
+  const data = await (kind === 'mine' ? backend.loadMine(slug) : backend.loadProject(slug));
   if (token !== loadToken) return;
   const original = { ...data.files, [DIAGRAM_FILE]: data.diagram };
   const files = kind === 'example' ? loadEdits(slug, original) ?? { ...original } : { ...original };
@@ -464,24 +454,18 @@ async function openProject(kind, slug, { force = false } = {}) {
   view.auto = true;
   await applyDiagram();
   if (token !== loadToken) return;
-  setStatus(usesBlocks() ? 'Ready: drag blocks from the categories, add parts with ＋, then press Launch'
-    : kind === 'mine' ? 'Ready: add parts with ＋, wire them, write code, press ▶' : 'Ready: press ▶ to start');
+  setStatus(isStatic && kind === 'mine' ? 'Ready (online demo: saved in this browser; changed code runs only in the local version)'
+    : usesBlocks() ? 'Ready: drag blocks from the categories, add parts with ＋, then press Launch'
+      : kind === 'mine' ? 'Ready: add parts with ＋, wire them, write code, press ▶' : 'Ready: press ▶ to start');
 }
 
 async function refreshMine() {
-  mine = await fetchJson('/api/my-projects');
+  mine = await backend.listMine();
   renderProjectSelect();
 }
 
-async function postJson(url, body, method = 'POST') {
-  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const out = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(out.log || out.error || `HTTP ${res.status}`);
-  return out;
-}
-
 async function createAndOpen(body) {
-  const { slug } = await postJson('/api/my-projects', body);
+  const { slug } = await backend.createMine(body);
   await refreshMine();
   // pushState: a new history entry without a hashchange (which would open the project a second time).
   history.pushState(null, '', `#${projectKey('mine', slug)}`);
@@ -560,7 +544,7 @@ async function switchToBlocks() {
 async function setEditor(choice) {
   clearTimeout(saveTimer);
   await savePromise?.catch(() => {});
-  await postJson(`/api/my-projects/${project.slug}`, { files: project.files, board: boardKey(), editor: choice }, 'PUT');
+  await backend.saveMine(project.slug, { files: project.files, board: boardKey(), editor: choice });
   project.meta.editor = choice;
   project.original = { ...project.files };
   editor.load(project.files);
@@ -578,7 +562,7 @@ async function saveCopy() {
     name, board: boardKey(), files: sources, editor: from.meta.editor === 'blocks' ? 'blocks' : 'code', from: from.kind === 'example' ? from.slug : undefined,
   });
   const missing = from.meta.localLibraries || from.meta.sdcard ? ' (the example\'s own libraries/ and SD card files are not copied)' : '';
-  setStatus(`Saved as your own project: my-projects/${project.slug}${missing}`, 'ok');
+  setStatus(`Saved as your own project in ${backend.where(project.slug)}${missing}`, 'ok');
 }
 
 async function newFile() {
@@ -615,7 +599,7 @@ async function renameProject() {
   const name = el('input', { className: 'field', value: project.meta.name, maxLength: 80 });
   const ok = await openDialog({ title: 'Rename project', body: [el('label', { className: 'field-label', textContent: 'Name' }), name], ok: 'Rename', focus: name });
   if (!ok) return;
-  const out = await postJson(`/api/my-projects/${project.slug}`, { files: project.files, name: name.value, board: boardKey() }, 'PUT');
+  const out = await backend.saveMine(project.slug, { files: project.files, name: name.value, board: boardKey() });
   project.meta.name = out.name;
   project.original = { ...project.files };
   document.title = `${out.name} · REL Simulator`;
@@ -628,12 +612,12 @@ async function renameProject() {
 async function deleteProject() {
   const ok = await openDialog({
     title: `Delete "${project.meta.name}"?`,
-    body: [el('p', { textContent: `It is moved to my-projects/.trash/ on this computer, so it can still be recovered by hand.` })],
+    body: [el('p', { textContent: backend.trashNote })],
     ok: 'Delete', danger: true,
   });
   if (!ok) return;
   clearTimeout(saveTimer);
-  await postJson(`/api/my-projects/${project.slug}`, {}, 'DELETE');
+  await backend.deleteMine(project.slug);
   const name = project.meta.name;
   await refreshMine();
   project = null;
@@ -675,7 +659,7 @@ function renderDescription() {
     const fact = (label, value) => facts.append(el('dt', { textContent: label }), el('dd', {}, value));
     fact('Board', BOARD_NAMES[boardKey()] ?? meta.board);
     fact('Programmed with', usesBlocks() ? 'Blocks (the code is made from blocks.json)' : 'Code (Arduino C++)');
-    fact('Saved in', `my-projects/${project.slug}/ (on this computer, saved automatically)`);
+    fact('Saved in', `${backend.where(project.slug)} (saved automatically)`);
     if (meta.copiedFrom) fact('Started from', projects.find((p) => p.slug === meta.copiedFrom)?.name ?? meta.copiedFrom);
     if (meta.created) fact('Created', new Date(meta.created).toLocaleString());
     nodes.push(facts);
@@ -1604,7 +1588,7 @@ const sdCache = new Map();
 async function sdCardFiles(proj) {
   if (!proj.meta.sdcard) return null;
   if (!sdCache.has(proj.slug)) {
-    sdCache.set(proj.slug, fetch(`/api/projects/${proj.slug}/sdcard`).then((r) => (r.ok ? r.json() : null)).then((sd) => sd && {
+    sdCache.set(proj.slug, backend.sdcard(proj.slug).then((sd) => sd && {
       dirs: sd.dirs,
       files: sd.files.map((f) => ({ path: f.path, data: Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0)) })),
     }).catch(() => null));
@@ -2144,17 +2128,11 @@ async function run() {
   if (project.kind === 'mine' && Object.keys(project.files).some(isFileEdited)) saveNow().catch(showError);
   let result;
   try {
-    const res = await fetch('/api/compile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // The project's own libraries/ folder and Wokwi's "__fakeRamSize" board attribute.
-      body: JSON.stringify({
-        files, board, project: project.kind === 'example' ? project.slug : undefined, fakeRamSize: fakeRamSize(diagram.parts.find((p) => BOARDS[p.type])),
-      }),
+    // The project's own libraries/ folder and Wokwi's "__fakeRamSize" board attribute. The online
+    // demo has no compiler: it runs firmware built in advance for exactly this code.
+    result = await backend.compile({
+      files, board, project: project.kind === 'example' ? project.slug : undefined, fakeRamSize: fakeRamSize(diagram.parts.find((p) => BOARDS[p.type])),
     });
-    result = await res.json();
-  } catch (err) {
-    result = { ok: false, log: `Could not reach the local server: ${err.message}` };
   } finally {
     compiling = false;
     ui.overlay.hidden = true;
@@ -2164,7 +2142,12 @@ async function run() {
   if (!result.ok) {
     ui.serial.textContent = result.log || 'Compilation failed.';
     showMonitor('error');
-    setStatus('Compilation failed: see the panel below the circuit', 'error');
+    if (result.unavailable) {
+      ui.monitorTitle.textContent = 'Online demo: no compiler';
+      setStatus('Compiling needs the local version: see the panel below the circuit', 'error');
+    } else {
+      setStatus('Compilation failed: see the panel below the circuit', 'error');
+    }
     return;
   }
 
@@ -2199,7 +2182,7 @@ async function run() {
   ui.simInfo.hidden = false;
   setRunButton('running');
   loop.start();
-  setStatus(`Running · compiled in ${((result.ms ?? 0) / 1000).toFixed(1)} s`, 'ok');
+  setStatus(result.precompiled ? 'Running · firmware built in advance (online demo)' : `Running · compiled in ${((result.ms ?? 0) / 1000).toFixed(1)} s`, 'ok');
 }
 
 ui.run.addEventListener('click', toggleRun);

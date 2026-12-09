@@ -1,0 +1,82 @@
+[
+  {
+    "key": "a7c0c74fab5b9c9e2ac3f4b0967aaf58",
+    "label": "example simon-with-score",
+    "board": "uno"
+  },
+  {
+    "key": "0d557f9c513506b39ea9734993c6923b",
+    "label": "example electronic-safe",
+    "board": "uno"
+  },
+  {
+    "key": "2783e4a4330fd46287d7cd4708b19c88",
+    "label": "example alarm-clock",
+    "board": "uno"
+  },
+  {
+    "key": "a946f6666d25409e2f0faf0572c57e70",
+    "label": "example servo-overdone",
+    "board": "mega"
+  },
+  {
+    "key": "8c2155a974d5fdb13cc2e9b878feffc2",
+    "label": "example mini-piano",
+    "board": "uno"
+  },
+  {
+    "key": "6d026879605976924cde97cd646275b5",
+    "label": "example matrix-tunnel",
+    "board": "mega"
+  },
+  {
+    "key": "cc81514af7c78fafd30d393371b16653",
+    "label": "example pong",
+    "board": "nano"
+  },
+  {
+    "key": "d9145443509e0c3e923e847573fb8d2f",
+    "label": "example dino",
+    "board": "uno"
+  },
+  {
+    "key": "60cc312d0733b166f72ab39986f6c166",
+    "label": "example calculator-breakout",
+    "board": "mega"
+  },
+  {
+    "key": "b0867839fe00bec49d67bb05842a0087",
+    "label": "example blink",
+    "board": "uno"
+  },
+  {
+    "key": "4dc1f087974306c0d06617835d387898",
+    "label": "new code project (uno)",
+    "board": "uno"
+  },
+  {
+    "key": "e57cd85601a641bf55247eec41b56275",
+    "label": "new blocks project (uno)",
+    "board": "uno"
+  },
+  {
+    "key": "255cbc80db7fa06ad55def5e2b4ba1fb",
+    "label": "new code project (nano)",
+    "board": "nano"
+  },
+  {
+    "key": "3a3b903d1492f76a0a59f5ba2c387737",
+    "label": "new blocks project (nano)",
+    "board": "nano"
+  },
+  {
+    "key": "df22a5d1efa05f0af7dddac410e2c28f",
+    "label": "new code project (mega)",
+    "board": "mega"
+  },
+  {
+    "key": "aa6f89c8e8dc0602e670fc5ea0cab436",
+    "label": "new blocks project (mega)",
+    "board": "mega"
+  }
+]

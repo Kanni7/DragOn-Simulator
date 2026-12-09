@@ -6,6 +6,15 @@
 import { execFile } from 'node:child_process';
 import { findArduinoCli } from './compile.mjs';
 
+// Libraries for the sandbox's own parts (I2C LCD, DHT22, NeoPixel), so sketches
+// written for them compile out of the box (installed by npm run setup:arduino).
+export const SANDBOX_LIBRARIES = [
+  'LiquidCrystal I2C@1.1.2',
+  'DHT sensor library@1.4.7',
+  'Adafruit Unified Sensor@1.1.15',
+  'Adafruit NeoPixel@1.15.6',
+];
+
 const LIB_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.+\-()]{0,79}$/;
 const VERSION = /^\d+(\.\d+){0,3}([-+][A-Za-z0-9.]+)?$/;
 

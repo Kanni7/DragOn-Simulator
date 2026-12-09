@@ -201,6 +201,32 @@ doesn't overflow the Uno's 16-bit `int`.
 
 Every module checks its own VCC/GND wiring: an unpowered sensor drives nothing.
 
+## Online demo (Vercel)
+
+The same page can be published as a static website: `vercel.json` makes Vercel
+run `npm run build:static` and serve the `site/` folder it writes. A static host
+has no Arduino compiler (arduino-cli and its AVR toolchain need ~280 MB, more
+than a Vercel function may hold), so the demo differs from the local version:
+
+| | Local version (`npm start`) | Online demo |
+|---|---|---|
+| Example projects | compiled when you press ▶ | run from firmware built in advance, as long as their code is unchanged |
+| Your own projects | saved in `my-projects/` | saved in your browser (localStorage) |
+| A new project (blocks or code) | compiles anything you write | its starter code runs; once changed, ▶ / Launch explains that compiling needs the local version |
+| Library Manager | lists, searches and installs | lists the libraries the local version comes with |
+
+The firmware is found by a fingerprint of the board, RAM size and source files
+(`src/firmware-key.mjs`), so an unchanged copy of an example runs too.
+
+```powershell
+npm run prebuild:firmware   # after changing an example: rebuilds prebuilt/ (needs arduino-cli); commit prebuilt/
+npm run build:static        # writes site/ (no arduino-cli needed; Vercel runs this)
+npm run check:static        # serves site/ like a static host and drives it in headless Edge
+```
+
+`build:static` warns when an example has no firmware for its current code (run
+`prebuild:firmware` and commit `prebuilt/`).
+
 ## Tests
 
 ```powershell
@@ -208,6 +234,7 @@ npm test                # compiles every project and plays it headless
 npm start               # in one terminal, then in another:
 npm run check:browser   # drives the real page in headless Microsoft Edge
 npm run check:sandbox   # builds, runs, saves and deletes sandbox projects (code and blocks) in the real page
+npm run build:static && npm run check:static   # the online demo (no server needed)
 ```
 
 `check:sandbox` creates and deletes test projects. To keep them out of your own
@@ -260,6 +287,14 @@ rotated and deleted (all checked in `diagram.json`). The Calculator project
 boots to its home screen, the calculator icon is tapped with the mouse and a
 digit typed on it. Switching projects stops the running one. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
+Online demo (`check:static`): **10/10 pass**, no console errors, and the page makes
+no `/api/` requests. Blink runs from its built firmware (the LED blinks); the
+Calculator project runs with its SD card files; a changed Blink explains that
+compiling needs the local version; a new blocks project is kept in localStorage,
+Launch runs its starter blocks (the L LED blinks); a new code project prints
+`Hello from the REL Simulator!`; after a reload both projects and the blocks come
+back; Library Manager lists 16 libraries; both projects are deleted.
+
 Performance: compiles take 1.5–5 s (cached per project). The browser holds
 100% real-time speed.
 
@@ -309,8 +344,10 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 | `web/catalog.mjs` | parts palette, editable properties, live sensor controls, new-project template |
 | `src/blocks/blocks.mjs`, `generator.mjs` | the Arduino blocks, toolbox and pin lists; blocks → Arduino C++ (shared by browser and tests) |
 | `web/blocks-editor.mjs` | the blocks editor (Blockly workspace, Launch bar, Code Panel); a separate chunk in `web/dist/chunks/`, loaded only for blocks projects |
+| `web/backend.mjs` | where projects come from and how sketches compile: the local server, or (online demo) static files, firmware built in advance and the browser's storage |
+| `prebuilt/`, `src/firmware-key.mjs` | firmware for the online demo (examples and starter sketches) and the fingerprint that finds it; `scripts/prebuild-firmware.mjs`, `build-static.mjs`, `vercel.json` build the demo |
 | `web/` | single-page UI: `main.mjs` (app, canvas), `editor.mjs` (CodeMirror), `markdown.mjs` (README view), `elements/` (own drawings: 74HC595, OLED, TM1637, MAX7219 matrix, ILI9341 touch display); bundled to `web/dist/app.js` by `npm run build` |
-| `test/`, `scripts/browser-check.mjs` | verification |
+| `test/`, `scripts/browser-check.mjs`, `sandbox-check.mjs`, `static-check.mjs` | verification |
 
 ## Licences
 
