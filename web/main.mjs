@@ -32,7 +32,12 @@ const ui = {
   serial: $('serial'), serialInput: $('serial-input'),
   partsSearch: $('parts-search'), partsList: $('parts-list'), props: $('props'), controls: $('controls'),
   dialog: $('dialog'),
+  phoneStatus: $('phone-status'), phoneRun: $('phone-run'), paneTabs: [...document.querySelectorAll('.phone-tab')],
 };
+// Phones (the layout in style.css for screens up to 760px wide) show one pane at a time;
+// touch screens get finger-sized targets, pinch to zoom and no keyboard popping up uninvited.
+const phone = matchMedia('(max-width: 760px)');
+const coarse = matchMedia('(pointer: coarse)');
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DIAGRAM_FILE = 'diagram.json';
 const LIBRARIES_TAB = '@libraries';
@@ -73,7 +78,33 @@ let blocksEditor = null;
 function setStatus(text, kind = '') {
   ui.status.textContent = text;
   ui.status.className = `status ${kind}`;
+  ui.phoneStatus.textContent = text;   // the phone layout shows it in the bottom bar
+  ui.phoneStatus.className = `phone-status ${kind}`;
 }
+
+// ---------------------------------------------------------------- phone layout: Code | Run | Circuit
+
+function showPane(name) {
+  if (document.body.dataset.pane === name) return;
+  document.body.dataset.pane = name;
+  for (const tab of ui.paneTabs) {
+    const active = tab.dataset.pane === name;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-pressed', String(active));
+  }
+  closeMenus();
+  if (name === 'code' && project?.active === BLOCKS_TAB) blocksEditor?.shown();
+}
+
+for (const tab of ui.paneTabs) {
+  tab.classList.toggle('active', tab.dataset.pane === document.body.dataset.pane);
+  tab.addEventListener('click', () => showPane(tab.dataset.pane));
+}
+ui.phoneRun.addEventListener('click', () => toggleRun());
+// Turning a phone (or resizing a window) across the breakpoint: blocks hidden until now get their size.
+phone.addEventListener('change', () => requestAnimationFrame(() => { if (project?.active === BLOCKS_TAB) blocksEditor?.shown(); }));
+// A long message is cut to one line; a tap shows all of it.
+ui.phoneStatus.addEventListener('click', () => ui.phoneStatus.classList.toggle('expanded'));
 
 function showError(err) {
   setStatus(`Error: ${err.message ?? err}`, 'error');
@@ -124,10 +155,15 @@ async function ensureBlocksEditor() {
     },
     onLaunch: () => toggleRun(),
     onTerminal: () => {
+      if (phone.matches && document.body.dataset.pane !== 'circuit') {
+        showPane('circuit');   // the Serial Monitor is under the circuit
+        if (!ui.monitor.hidden && !ui.monitor.classList.contains('error')) return;
+      }
       if (ui.monitor.hidden || ui.monitor.classList.contains('error')) showMonitor('serial');
       else hideMonitor();
     },
     onSave: () => saveNow({ announce: true }).catch(showError),
+    compact: () => phone.matches,
   });
   return blocksEditor;
 }
@@ -180,6 +216,7 @@ function renderFileTabs() {
       menuButton('Duplicate project', { action: 'save-copy' }), menuButton('Delete project…', { action: 'delete-project' })]
     : [menuButton('Save a copy to My projects', { action: 'save-copy' }), menuButton('Reset all files to the original', { action: 'reset-files' })];
   ui.fileMenu.replaceChildren(...items, sep(), menuButton('New project…', { action: 'new-project' }), ...actions);
+  ui.paneTabs.find((t) => t.dataset.pane === 'code').querySelector('.phone-tab-label').textContent = usesBlocks() ? 'Blocks' : 'Code';
   updateEdited();
 }
 
@@ -455,7 +492,7 @@ async function openProject(kind, slug, { force = false } = {}) {
   await applyDiagram();
   if (token !== loadToken) return;
   setStatus(isStatic && kind === 'mine' ? (compileUrl ? 'Ready (online version: your projects are saved in this browser)' : 'Ready (online demo: saved in this browser; changed code runs only in the local version)')
-    : usesBlocks() ? 'Ready: drag blocks from the categories, add parts with ＋, then press Launch'
+    : usesBlocks() ? `Ready: drag blocks from the categories, add parts with ＋, then press ${phone.matches ? 'Run' : 'Launch'}`
       : kind === 'mine' ? 'Ready: add parts with ＋, wire them, write code, press ▶' : 'Ready: press ▶ to start');
 }
 
@@ -485,8 +522,8 @@ async function newProject() {
   const hint = el('p', { className: 'muted' });
   const updateHint = () => {
     hint.textContent = editors.querySelector('input:checked').value === 'blocks'
-      ? 'You get the board and a "when Arduino starts / repeat forever" block that blinks pin 13. Drag blocks from the categories, add parts with ＋, then press Launch.'
-      : 'You get an empty sketch and the board. Add parts with ＋, click two pins to wire them, then press ▶.';
+      ? `You get the board and a "when Arduino starts / repeat forever" block that blinks pin 13. Drag blocks from the categories, add parts with ＋, then press ${phone.matches ? 'Run' : 'Launch'}.`
+      : `You get an empty sketch and the board. Add parts with ＋, ${coarse.matches ? 'tap' : 'click'} two pins to wire them, then press ▶.`;
   };
   editors.addEventListener('change', updateHint);
   updateHint();
@@ -509,6 +546,7 @@ async function newProject() {
     files['sketch.ino'] = newSketch();
   }
   await createAndOpen({ name: name.value, board, editor: choice, files });
+  if (phone.matches) showPane('code');   // a new project starts at its blocks or sketch
 }
 
 // Blocks -> text: keep the code made from the blocks and edit it by hand from now on.
@@ -646,7 +684,8 @@ function openDialog({ title, body = [], ok = 'OK', cancel = 'Cancel', danger = f
     cancelButton.addEventListener('click', () => done(false));
     form.addEventListener('submit', (e) => { e.preventDefault(); done(true); });
     ui.dialog.showModal();
-    if (focus) { focus.focus(); focus.select?.(); } else okButton.focus();
+    // On touch screens, focusing the text field would cover the dialog with the keyboard.
+    if (focus && !coarse.matches) { focus.focus(); focus.select?.(); } else okButton.focus();
   });
 }
 
@@ -677,7 +716,10 @@ function renderDescription() {
       el('li', { textContent: '＋ opens the parts list: click a part (or drag it onto the canvas). Adding a board replaces the current one.' }),
       el('li', { textContent: 'Wire: click a pin, then another pin. Esc cancels. Click a wire or part to select it; Delete removes it, R rotates a part.' }),
       el('li', { textContent: 'Select a part to change its properties (LED colour, resistor value, sensor values…) in the panel at the top left.' }),
-      el('li', { textContent: 'Write your code on the left and press ▶ (Ctrl+Enter). Compile errors and Serial output show below the circuit.' }),
+      el('li', {
+        textContent: phone.matches ? 'Write your code in the Code view and press Run. Compile errors and Serial output show below the circuit.'
+          : 'Write your code on the left and press ▶ (Ctrl+Enter). Compile errors and Serial output show below the circuit.',
+      }),
       el('li', { textContent: 'While it runs: click buttons, turn knobs, and click sensors (light, temperature, distance, motion…) to change what they measure.' }),
       el('li', { textContent: 'Any installed Arduino library can be #included; the Library Manager tab lists them and can add more.' })));
     if (project.files['README.md']) nodes.push(el('hr'), renderMarkdown(project.files['README.md']));
@@ -737,7 +779,7 @@ function toggleMenu(menu) {
   if (menu === ui.addMenu && open) {
     ui.partsSearch.value = '';
     renderPalette();
-    ui.partsSearch.focus();
+    if (!coarse.matches) ui.partsSearch.focus();   // a touch keyboard would hide the list
   }
 }
 
@@ -1302,7 +1344,8 @@ function clickPin(endpoint, circle) {
     wiringFrom = endpoint;
     circle.classList.add('active');
     ui.canvas.classList.add('wiring');
-    setStatus(`Wiring from ${endpoint}: click another pin (Esc cancels)`);
+    setStatus(coarse.matches ? `Wiring from ${endpoint}: tap another pin (drag or pinch to move; tap empty space to cancel)`
+      : `Wiring from ${endpoint}: click another pin (Esc cancels)`);
     return;
   }
   if (endpoint !== wiringFrom) {
@@ -1314,19 +1357,77 @@ function clickPin(endpoint, circle) {
   cancelWire();
 }
 
+// ---- touch: one finger pans the view or drags a part, two fingers pinch to zoom (also while it runs)
+
+const isFinger = (e) => e.pointerType === 'touch';
+const fingers = new Map();   // pointerId -> { x, y }: the fingers panning, dragging or pinching the canvas
+let gesture = null;          // the pan or part drag in progress: { end() }
+let pinch = null;            // the view and the fingers when a pinch started
+
+function startPinch(e) {
+  gesture?.end();
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const [a, b] = [...fingers.values()];
+  const rect = ui.canvas.getBoundingClientRect();
+  const mx = (a.x + b.x) / 2 - rect.left;
+  const my = (a.y + b.y) / 2 - rect.top;
+  // The canvas point between the fingers stays between them.
+  pinch = { dist: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), scale: view.scale, wx: (mx - view.x) / view.scale, wy: (my - view.y) / view.scale };
+  view.auto = false;
+}
+
+window.addEventListener('pointermove', (e) => {
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!pinch || fingers.size < 2) return;
+  const [a, b] = [...fingers.values()];
+  const rect = ui.canvas.getBoundingClientRect();
+  const scale = Math.min(4, Math.max(0.2, (pinch.scale * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.dist));
+  view.x = (a.x + b.x) / 2 - rect.left - pinch.wx * scale;
+  view.y = (a.y + b.y) / 2 - rect.top - pinch.wy * scale;
+  view.scale = scale;
+  applyView();
+});
+const liftFinger = (e) => {
+  if (fingers.delete(e.pointerId) && fingers.size < 2) pinch = null;
+};
+window.addEventListener('pointerup', liftFinger);
+window.addEventListener('pointercancel', liftFinger);
+
+// The pin under the pointer. A finger gets a bigger target: the nearest pin within
+// about 14 screen pixels (never so far that a small part can't be grabbed).
+function pinAt(e) {
+  const hit = e.target.closest?.('circle[data-endpoint]');
+  if (hit || !isFinger(e)) return hit ?? null;
+  const p = toWorld(e);
+  let best = null;
+  let bestDist = Math.max(3.6, Math.min(8, 14 / view.scale));
+  for (const c of ui.pins.children) {
+    const d = Math.hypot(c.cx.baseVal.value - p.x, c.cy.baseVal.value - p.y);
+    if (d <= bestDist) { best = c; bestDist = d; }
+  }
+  return best;
+}
+
 ui.canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   ui.canvas.focus({ preventScroll: true });
-  const pin = e.target.closest?.('circle[data-endpoint]');
-  if (pin && !sim && diagram) {
+  const partEl = e.target.closest?.('#parts > *');
+  if (isFinger(e) && fingers.size) {
+    // A second finger pinches; while it runs, a finger on a part presses that part instead.
+    if (fingers.size === 1 && !(sim && partEl)) startPinch(e);
+    return;
+  }
+  const pin = !sim && diagram ? pinAt(e) : null;
+  if (pin) {
     e.preventDefault();
     clickPin(pin.dataset.endpoint, pin);
     return;
   }
-  if (wiringFrom) { cancelWire(); setStatus('Wiring cancelled'); return; }
+  // While wiring, the view can still move to reach the other pin; a click on empty space cancels.
+  if (wiringFrom) { pan(e, () => { cancelWire(); setStatus('Wiring cancelled'); }); return; }
   const wire = e.target.closest?.('path.hit');
   if (wire && !sim) { select({ kind: 'wire', index: Number(wire.dataset.index) }); return; }
-  const partEl = e.target.closest?.('#parts > *');
   if (partEl) {
     if (sim) { showControls(partEl.dataset.partId); return; }   // running: the part handles the click
     select({ kind: 'part', id: partEl.dataset.partId });
@@ -1339,26 +1440,50 @@ ui.canvas.addEventListener('pointerdown', (e) => {
 });
 
 ui.canvas.addEventListener('pointermove', (e) => {
-  if (!wiringFrom) return;
+  if (!wiringFrom || isFinger(e)) return;
   const from = pinPosition(wiringFrom);
   const to = toWorld(e);
   if (from) document.getElementById('draft-wire')?.setAttribute('d', `M${from.x} ${from.y}L${to.x} ${to.y}`);
 });
 
-function pan(e) {
-  const start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
-  ui.canvas.classList.add('panning');
-  const move = (ev) => {
-    view.x = start.vx + ev.clientX - start.x;
-    view.y = start.vy + ev.clientY - start.y;
-    if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 2) view.auto = false;
-    applyView();
+// Follow one pointer (by id, so a second finger doesn't jerk it) until it lifts or a pinch takes over.
+function track(e, { move, end }) {
+  const id = e.pointerId;
+  if (isFinger(e)) fingers.set(id, { x: e.clientX, y: e.clientY });
+  const onMove = (ev) => { if (ev.pointerId === id) move(ev); };
+  const finish = (ev) => {
+    if (ev && ev.pointerId !== id) return;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', finish);
+    window.removeEventListener('pointercancel', finish);
+    if (gesture === current) gesture = null;
+    end(ev?.type === 'pointerup');
   };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', () => {
-    ui.canvas.classList.remove('panning');
-    window.removeEventListener('pointermove', move);
-  }, { once: true });
+  const current = { end: () => finish(null) };
+  gesture = current;
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', finish);
+  window.addEventListener('pointercancel', finish);
+}
+
+function pan(e, onTap) {
+  const start = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+  const slop = isFinger(e) ? 8 : 2;
+  let moved = false;
+  ui.canvas.classList.add('panning');
+  track(e, {
+    move: (ev) => {
+      view.x = start.vx + ev.clientX - start.x;
+      view.y = start.vy + ev.clientY - start.y;
+      if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > slop) moved = true;
+      if (moved) view.auto = false;
+      applyView();
+    },
+    end: (lifted) => {
+      ui.canvas.classList.remove('panning');
+      if (lifted && !moved) onTap?.();
+    },
+  });
 }
 
 function dragPart(e, el) {
@@ -1366,29 +1491,30 @@ function dragPart(e, el) {
   if (!part) return;
   const start = toWorld(e);
   const origin = { left: Number(part.left) || 0, top: Number(part.top) || 0 };
+  const slop = isFinger(e) ? 8 : 4;
   let moved = false;
   let frame = 0;
-  const move = (ev) => {
-    const p = toWorld(ev);
-    const dx = p.x - start.x;
-    const dy = p.y - start.y;
-    if (!moved && Math.hypot(dx, dy) * view.scale < 4) return;
-    moved = true;
-    part.left = Math.round(origin.left + dx);
-    part.top = Math.round(origin.top + dy);
-    el.style.left = `${part.left}px`;
-    el.style.top = `${part.top}px`;
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderWires(true); });
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', () => {
-    window.removeEventListener('pointermove', move);
-    cancelAnimationFrame(frame);
-    if (!moved) return;
-    commitDiagram();
-    renderWires();
-    renderPins();
-  }, { once: true });
+  track(e, {
+    move: (ev) => {
+      const p = toWorld(ev);
+      const dx = p.x - start.x;
+      const dy = p.y - start.y;
+      if (!moved && Math.hypot(dx, dy) * view.scale < slop) return;
+      moved = true;
+      part.left = Math.round(origin.left + dx);
+      part.top = Math.round(origin.top + dy);
+      el.style.left = `${part.left}px`;
+      el.style.top = `${part.top}px`;
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderWires(true); });
+    },
+    end: () => {
+      cancelAnimationFrame(frame);
+      if (!moved) return;
+      commitDiagram();
+      renderWires();
+      renderPins();
+    },
+  });
 }
 
 // Add a catalog part at `at` (canvas point) or the middle of the view. A board
@@ -1444,7 +1570,8 @@ async function addPart(item, at) {
     if (!inView(partBox(elm))) { view.auto = true; fitView(); }
   }
   select({ kind: 'part', id: part.id });
-  setStatus(`Added ${part.id}: drag it (R rotates), then click two pins to wire it`);
+  setStatus(coarse.matches ? `Added ${part.id}: drag it, then tap two pins to wire it (zoom in with two fingers)`
+    : `Added ${part.id}: drag it (R rotates), then click two pins to wire it`);
 }
 
 // Centre point nearest to `center` where a w x h part overlaps no other part.
@@ -1505,7 +1632,7 @@ function renderProps() {
     for (const prop of PROPS[part.type] ?? []) nodes.push(propField(part, prop));
     if (BOARD_KEYS[part.type]) nodes.push(el('div', { className: 'props-hint', textContent: 'To change the board, add another board from ＋.' }));
     nodes.push(el('div', { className: 'props-actions' },
-      propsButton('Rotate (R)', () => rotateSelection()),
+      propsButton(coarse.matches ? 'Rotate' : 'Rotate (R)', () => rotateSelection()),
       propsButton('Delete', () => deleteSelection(), 'danger')));
   }
   ui.props.replaceChildren(...nodes);
@@ -1689,7 +1816,8 @@ function showControls(id) {
   }
   ui.controls.replaceChildren(...nodes);
   ui.controls.hidden = false;
-  // Beside the part, inside the canvas.
+  // Phones: a sheet at the bottom (style.css). Otherwise beside the part, inside the canvas.
+  if (phone.matches) { ui.controls.style.left = ''; ui.controls.style.top = ''; return; }
   const box = partBox(partEls.get(id));
   const x = view.x + (box.x + box.w) * view.scale + 12;
   const y = view.y + box.y * view.scale;
@@ -2072,13 +2200,17 @@ ui.serialInput.addEventListener('keydown', (e) => {
 
 function setRunButton(state) {
   blocksEditor?.setRunning(state);
-  ui.run.classList.toggle('busy', state === 'busy');
-  ui.run.classList.toggle('running', state === 'running');
+  for (const button of [ui.run, ui.phoneRun]) {
+    button.classList.toggle('busy', state === 'busy');
+    button.classList.toggle('running', state === 'running');
+  }
   // Wires can't be edited during a run; let clicks reach parts under them (a wire may cross a button).
   document.getElementById('canvas').classList.toggle('sim-running', state === 'running');
   const label = state === 'running' ? 'Stop the simulation' : 'Start the simulation';
   ui.run.title = `${label} (Ctrl+Enter)`;
   ui.run.setAttribute('aria-label', label);
+  ui.phoneRun.setAttribute('aria-label', label);
+  ui.phoneRun.querySelector('.phone-run-label').textContent = state === 'running' ? 'Stop' : state === 'busy' ? 'Compiling' : 'Run';
 }
 
 function stopSimulation(message) {
@@ -2107,6 +2239,7 @@ function toggleRun() {
 
 async function run() {
   if (!project || compiling) return;
+  if (phone.matches) showPane('circuit');   // the run, its Serial output and compile errors are there
   stopSimulation();
   if (usesBlocks()) blocksEditor?.flush();   // the latest blocks, not the ones from a moment ago
   cancelWire();

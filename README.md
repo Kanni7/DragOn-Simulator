@@ -105,6 +105,19 @@ an edited file's tab shows a dot.
 - **Description** shows the project's details and README.
 - The DS1307 starts at your computer's time. EEPROM starts blank (0xFF) on every run.
 
+**On a phone** (screens up to 760 px wide, e.g. the online version on a phone or an iPad mini held
+upright) the page shows one pane at a time. A bar at the bottom holds the status line, **Code** (or
+**Blocks**), a big **Run**/**Stop** button and **Circuit**. Run switches to the circuit, where the
+Serial Monitor and compile errors are. On the circuit, one finger drags a part or pans the view
+(on empty space), and two fingers pinch to zoom. To wire, tap a pin, then another: a tap lands on the
+nearest pin within about 14 screen pixels. Zoom in first where pins are close together; you can pan or
+pinch while wiring, and a tap on empty space cancels it. A selected part's properties, and a
+sensor's live controls, open as a sheet at the bottom. Text fields use 16 px text (so phones don't zoom
+the page into them), and the parts list and dialogs don't pop the keyboard up. In a blocks project the
+categories are compact (icon over a short label) and the Code Panel opens over the blocks with the ‹ button.
+Phones held sideways and wider screens keep the two panes side by side. On any touch screen, pinch
+zoom, tap-to-wire and dragging work the same way.
+
 ## Open world: your own projects
 
 ![Sandbox: an I2C LCD shows the DHT22's temperature and humidity, a potentiometer sets how many LEDs of a NeoPixel ring light up](docs/screenshots/sandbox.png)
@@ -284,6 +297,7 @@ npm start               # in one terminal, then in another:
 npm run check:browser   # drives the real page in headless Microsoft Edge
 npm run check:sandbox   # builds, runs, saves and deletes sandbox projects (code and blocks) in the real page
 npm run build:static && npm run check:static   # the online demo (no server needed)
+npm run build:static && npm run check:phone    # the phone layout and touch, on emulated phones
 ```
 
 `check:sandbox` creates and deletes test projects. To keep them out of your own
@@ -347,6 +361,16 @@ compiling needs the local version; a new blocks project is kept in localStorage,
 Launch runs its starter blocks (the L LED blinks); a new code project prints
 `Hello from the REL Simulator!`; after a reload both projects and the blocks come
 back; Library Manager lists 16 libraries; both projects are deleted.
+
+Phone (`check:phone`): **16/16 pass**, no console errors. Emulated iPhone 13 and Pixel 7
+in headless Microsoft Edge, with real touch events: the circuit fills the screen with no sideways
+scrolling; the Code tab shows the editor full width and Run there switches to the circuit and
+runs; one finger pans, a two-finger pinch zooms 0.63 → 2.65; the Description fits. In a new code
+project, ＋ opens without the keyboard, the added LED gets the bottom properties sheet, a tap 3 px
+beside its anode starts a wire, panning keeps it, a tap on pin 13 connects it, a tap on empty
+space cancels the next one, and a finger drags the LED. A new blocks project shows compact
+categories with the Code Panel closed and the tab named Blocks; Run makes the L LED blink. No page
+overflow at 320×568, 744×1133 (phone layout), 844×390, 800×1000 and 1366×768 (two panes).
 
 Performance: compiles take 1.5–5 s (cached per project). The browser holds
 100% real-time speed.
@@ -466,4 +490,8 @@ before integrating, per the working guidelines.
 - Wires are routed automatically (Wokwi's hand-drawn wire bends in
   `diagram.json` are not used). Rotation is in steps of 90°.
 - Circuit edits apply on the next Run; the canvas can be edited only while stopped.
+- Phones: checked in emulated phones (Edge's mobile emulation with touch events), not yet on a real iPhone
+  or Android phone. Dragging a part from the ＋ list onto the canvas needs a mouse (a tap adds it in the
+  middle of the view). Keyboard shortcuts (R, Delete, the Simon/Safe keys) need a keyboard; on a phone,
+  tap the parts and use the properties sheet's Rotate and Delete.
 - All nine projects from the Wokwi zips run here; Blink is our own example.

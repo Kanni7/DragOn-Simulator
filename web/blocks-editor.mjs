@@ -71,9 +71,10 @@ function button(className, title, html, onClick) {
 }
 
 export class BlocksEditor {
-  constructor(root, { onChange, onLaunch, onTerminal, onSave }) {
+  constructor(root, { onChange, onLaunch, onTerminal, onSave, compact = () => false }) {
     this.root = root;
     this.onChange = onChange;
+    this.compact = compact;   // phone layout: the Code Panel covers the blocks, so it starts closed
     this.timer = null;
     this.needsCentre = true;
 
@@ -112,7 +113,7 @@ export class BlocksEditor {
     this.panel.append(head, sub, codeHost);
     this.codeView = createCodeView(codeHost);
     root.append(area, this.panel);
-    this.setPanel(localStorage.getItem('rel-simulator:code-panel') !== 'closed');
+    this.setPanel(!compact() && localStorage.getItem('rel-simulator:code-panel') !== 'closed');
 
     this.workspace = Blockly.inject(host, {
       toolbox: toolbox(),
@@ -145,7 +146,7 @@ export class BlocksEditor {
     this.toggle.setAttribute('aria-label', this.toggle.title);
     this.root.classList.toggle('panel-closed', !open);
     (open ? this.panel : this.area).append(this.terminal);
-    localStorage.setItem('rel-simulator:code-panel', open ? 'open' : 'closed');
+    if (!this.compact()) localStorage.setItem('rel-simulator:code-panel', open ? 'open' : 'closed');
     if (this.workspace) requestAnimationFrame(() => Blockly.svgResize(this.workspace));
   }
 
@@ -180,6 +181,7 @@ export class BlocksEditor {
 
   // The editor became visible: fit the SVG to its box (it has no size while hidden).
   shown() {
+    if (!this.area.offsetWidth) return;   // still hidden (e.g. the phone layout shows the circuit): again when shown
     Blockly.svgResize(this.workspace);
     if (this.needsCentre) {
       this.needsCentre = false;

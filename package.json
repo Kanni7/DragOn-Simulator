@@ -17,7 +17,8 @@
     "check:browser": "node scripts/browser-check.mjs",
     "check:sandbox": "node scripts/sandbox-check.mjs",
     "setup:arduino": "node scripts/setup-arduino.mjs",
-    "check:static": "node scripts/static-check.mjs"
+    "check:static": "node scripts/static-check.mjs",
+    "check:phone": "node scripts/phone-check.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

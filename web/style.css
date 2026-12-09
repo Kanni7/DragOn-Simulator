@@ -14,13 +14,15 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { display: flex; flex-direction: column; background: #fff; color: #222; min-width: 900px; }
-button { font: inherit; }
+/* An app shell: the page itself never scrolls or rubber-bands (panes scroll inside). */
+body { display: flex; flex-direction: column; background: #fff; color: #222; overflow: hidden; overscroll-behavior: none; }
+@supports (height: 100dvh) { body { height: 100dvh; } }
+button { font: inherit; touch-action: manipulation; }
 
 /* ---- project picker and status (right end of the simulation tab bar) ---- */
 .tabbar-end { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 12px; min-width: 0; }
 .project-select {
-  font: 13.5px "Segoe UI", system-ui, sans-serif; color: #333; padding: 4px 6px; max-width: 220px;
+  font: 13.5px "Segoe UI", system-ui, sans-serif; color: #333; padding: 4px 6px; max-width: 220px; min-width: 96px; flex: 0 1 auto;
   border: 1px solid #cfcfcf; border-radius: 5px; background: #fff; cursor: pointer;
 }
 .status { font-size: 12.5px; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -328,3 +330,130 @@ button { font: inherit; }
 .code-copy { border: 1px solid #c8c8c8; border-radius: 5px; background: #fff; font-size: 12.5px; padding: 2px 10px; cursor: pointer; }
 .code-panel-code { flex: 1; min-height: 0; }
 .code-panel-code .cm-editor { height: 100%; }
+
+/* ---- phone bar (shown only in the phone layout below) ---- */
+.phone-bar { display: none; }
+
+/* ---- touch screens: no hover, fingers instead of a mouse ---- */
+@media (hover: none) {
+  .editor .cm-foldGutter .cm-gutterElement { opacity: 1; }   /* fold arrows can't wait for a hover */
+}
+/* Text fields at 16px or more: phones (iOS) zoom the whole page into smaller ones when they get focus. */
+@media (max-width: 760px), (pointer: coarse) {
+  .project-select, .parts-search, .serial-input, .lib-filter, .dialog-form .field,
+  .props-field select, .props-field input[type="text"], .props-field input[type="number"] { font-size: 16px; }
+}
+
+/* ---- phones: one pane at a time (Code or Circuit), switched in the bar at the bottom ---- */
+@media (max-width: 760px) {
+  .divider { display: none; }
+  .workspace > .left { width: auto !important; flex: 1; }   /* the desktop split (inline width) does not apply */
+  body[data-pane="circuit"] .workspace > .left, body[data-pane="code"] .workspace > .right { display: none; }
+
+  .phone-bar {
+    display: block; flex: none; background: var(--tabbar); border-top: 1px solid #dcdcdc;
+    padding: 0 8px env(safe-area-inset-bottom); user-select: none; -webkit-user-select: none;
+  }
+  .phone-status {
+    font-size: 12.5px; line-height: 18px; min-height: 22px; padding: 3px 4px 1px; color: #555;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  }
+  .phone-status.expanded { white-space: normal; }
+  .phone-status.error { color: var(--danger); }
+  .phone-status.ok { color: #1f7a33; }
+  .phone-nav { display: flex; align-items: center; gap: 8px; height: 56px; }
+  .phone-tab {
+    flex: 1; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    border: 0; border-radius: 12px; background: none; color: #5f5f5f; font-size: 12.5px; cursor: pointer; padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .phone-tab.active { color: var(--blue); background: #e2ebf8; font-weight: 600; }
+  .phone-run {
+    flex: none; min-width: 118px; height: 46px; padding: 0 18px 0 14px; display: flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 23px; background: var(--green); color: #fff; font-size: 16.5px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); -webkit-tap-highlight-color: transparent;
+  }
+  .phone-run .icon-stop, .phone-run .spinner { display: none; }
+  .phone-run.running { background: #e4e4e4; color: var(--danger); }
+  .phone-run.running .icon-play { display: none; }
+  .phone-run.running .icon-stop { display: block; }
+  .phone-run.busy { background: #7fb98a; }
+  .phone-run.busy .icon-play { display: none; }
+  .phone-run.busy .spinner {
+    display: block; width: 18px; height: 18px; border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; animation: spin 0.8s linear infinite;
+  }
+
+  /* tab bars: smaller tabs; the status moves to the bottom bar */
+  .tabbar { padding-left: 4px; }
+  .tab { font-size: 14px; padding: 9px 13px 10px; }
+  .tab-menu { padding: 0 12px 12px; font-size: 16px; }
+  .right .status { display: none; }
+  .right .tabbar-end { flex: 1; padding: 0 6px 0 8px; }
+  .project-select { flex: 1; max-width: none; min-width: 0; padding: 4px 4px; }
+
+  /* code: a narrower line-number gutter */
+  #editor .cm-lineNumbers .cm-gutterElement { min-width: 30px; padding: 0 8px 0 4px; }
+
+  /* circuit: Run lives in the bottom bar */
+  .toolbar { left: 10px; top: 10px; gap: 8px; }
+  .fab { width: 46px; height: 46px; }
+  .toolbar .fab.run { display: none; }
+  .tool-menu { top: 54px; }
+  .more-menu { left: 54px; }
+  .parts-menu { width: min(290px, calc(100vw - 20px)); max-height: calc(100vh - 220px); max-height: calc(100dvh - 220px); }
+  .menu button { padding: 11px 16px; font-size: 15px; }
+  .parts-list button { padding: 9px 16px 9px 22px; }
+  .sim-info { top: 12px; right: 10px; font-size: 13px; padding: 4px 8px; }
+  .overlay { top: 66px; max-width: calc(100% - 24px); text-align: center; }
+  .warnings { left: 10px; right: 10px; }
+
+  /* properties and sensor controls: a sheet at the bottom of the circuit, not a box beside the part */
+  .props, .props.controls {
+    left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 48%;
+    font-size: 14px; padding: 10px 14px 14px; border-radius: 12px; background: rgba(32, 32, 32, 0.98); z-index: 9;
+  }
+  .props-button { padding: 10px 8px; font-size: 14px; }
+  .swatch { width: 30px; height: 30px; }
+  .swatches { gap: 9px; }
+  .props-field input[type="range"] { height: 28px; }
+
+  /* serial monitor */
+  .monitor { height: 38%; }
+  .mini { padding: 6px 10px; font-size: 13.5px; }
+  .serial { font-size: 13px; padding: 8px 10px; }
+  .serial-input { padding: 10px 10px; }
+
+  /* description and Library Manager */
+  .description { padding: 16px 16px 32px; font-size: 15px; }
+  .description table { display: block; max-width: 100%; overflow-x: auto; }
+  .description .facts { grid-template-columns: 1fr; gap: 0; }
+  .description .facts dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+  .description img { max-width: 100%; height: auto; }
+  .libraries { padding: 16px; }
+  .libraries li { gap: 10px; }
+
+  /* dialogs */
+  .dialog { max-width: calc(100vw - 24px); }
+  .dialog-form { padding: 18px 16px 16px; }
+  .board-choice { flex-wrap: wrap; }
+  .board-choice label { flex: 1 1 128px; padding: 10px; }
+  .dialog-actions button { padding: 10px 18px; }
+
+  /* blocks: compact categories (icon over a short label), the Code Panel slides over the workspace */
+  .blocks .blocklyToolbox { padding: 6px 4px 6px 4px; }
+  .blocks .rel-cat .blocklyToolboxCategory { justify-content: center; width: 60px; min-width: 0; height: 52px; margin: 0 0 6px; padding: 0; }
+  .blocks .rel-cat .blocklyTreeRowContentContainer { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .blocks .rel-cat-icon { width: auto !important; height: 19px !important; margin: 0; border-right: 0; }
+  .blocks .rel-cat .blocklyToolboxCategoryLabel,
+  .blocks .rel-cat .blocklyToolboxSelected .blocklyToolboxCategoryLabel { font-size: 10.5px; }
+  .blocks-launch { display: none; }      /* Run is in the bottom bar */
+  .blocks .blocks-bar { left: calc(50% + 34px); gap: 6px; padding: 5px 8px; bottom: 12px; }
+  .blocks .blocks-bar .round { width: 38px; height: 38px; border-width: 1.5px; }
+  .blocks .blocks-bar .round svg { width: 19px; height: 19px; }
+  .code-panel {   /* above Blockly's categories (z-index 70); its toggle stays on top, at the panel's corner */
+    position: absolute; right: 0; top: 0; bottom: 0; z-index: 80; width: min(86%, 360px);
+    box-shadow: -6px 0 24px rgba(0, 0, 0, 0.25);
+  }
+  .code-toggle { width: 40px; height: 40px; z-index: 81; }
+}
