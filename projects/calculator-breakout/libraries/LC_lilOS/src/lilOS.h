@@ -1,0 +1,139 @@
+#ifndef lilOS_h
+#define lilOS_h
+
+#include <iconButton.h>
+#include <drawObj.h>
+#include <menuBar.h>
+
+
+// EXPAND THIS TO *** local and public version of panels. Local has an appFiles folder in
+// the program folder. Public uses the system appFiles folder as always.
+
+
+// Look, just start your numbering of your app ID enums at 2 alright?
+#define	NO_PANEL_ID		0		// You already have these guys. 
+#define	HOME_PANEL_ID	1
+
+
+// The list of standard icons supplied by the OS for the applications to use.
+enum stdIcons	{
+	mask22, mask32, mask60, app32, check22, check32, choice32, copy32, cross22, cross32, cut32, doc16, edit22,
+	edit32, fNew22, fNew32, folder16, fldrRet16, fSave22, fSave32, fOpen22, fOpen32, FdrNew22, FdrNew32, note32,
+	paste32, pref22, pref32, SDCard16, search22, search32, sort22, sort32, trashC22, trashC32,
+	trashR22, trashR32, warn32, x22, x32, qMark32, qMark22
+};
+										
+			
+// The user will expect icons to click on for panel swapping.
+// You can use this. Give it a panel ID and a full path to a
+// 32x32 bit .bmp file. Use these to populate your home panel,
+// and it does the rest.
+
+class appIcon : public iconButton {
+  
+  public:
+          appIcon(int xLoc,int yLoc,int aPanelID,const char* path,int pix=32);	// Path to .bmp icon dwg.
+  virtual ~appIcon(void);
+  
+  virtual void  doAction(void);
+
+          int  panelID;
+};
+
+
+// The base panel class
+
+// The panel object. Base class for swapping in and out of different objects
+// that want to use the screen. The plan is that the OS can swap panels back
+// and forth as the user chooses different things he wants to do. Like
+// different apps. Each panel has its own setup() and loop() functions you can
+// fill in to pretend your in a "real" sketch. Wow, just like a real boy!
+
+enum  menuBarChoices { noMenuBar, emptyMenuBar, closeBoxMenuBar };
+
+class menuBar;
+class lilOS;
+
+class panel :	public drawGroup,
+					public listener {
+
+	public:
+				panel(int panelID,menuBarChoices menuBarChoice=closeBoxMenuBar,eventSet inEventSet=noEvents);
+	virtual	~panel(void);
+	
+				int	getPanelID();
+				bool	setFilePath(const char* inName); // Sets mFilePath below.
+	virtual	void	setup(void);
+	virtual	void	loop(void);
+	virtual	void	drawSelf(void);
+	virtual	void	close(void);
+	virtual	void	closing(void);
+	virtual	void	handleCom(stdComs comID);
+	
+				int		mPanelID;   // What panal am I?
+				menuBar*	mMenuBar;	// My menu bar, if so desired.
+				char*		mFilePath;	// Temp file path to a named file. (Used to find our stuff)
+};
+
+
+// Default home panel with panelID of HOME_PANEL_ID
+class homePanel : public panel {
+
+	public:
+				homePanel(void);
+	virtual	~homePanel(void);
+  
+	virtual	void  setup(void);
+	virtual	void  loop(void);
+	virtual	void  drawSelf(void);
+	virtual	char*	iconPath(int panelID);
+   
+   			char*	pathBuff;	// Workspace for building up file paths. 
+};
+
+
+// Our base class for a little OS that switches "panels" for user interaction. These
+// panels can be thought of as virtual Arduino sketches. Meaning? Everything on them must
+// be able to "survive" being deleted when the user switches functions. You'll be able to
+// get more info in the "panel" files.
+class lilOS :  public idler {
+
+	public:
+				lilOS(void);
+	virtual	~lilOS(void);
+
+	virtual	bool			begin(void);									// The global world is online, do hookups. Returns success.
+	virtual	bool			initPaths(void);								// Setup all the paths to our standard folders.
+	virtual	panel*		createPanel(int panelID);					// INHERIT THIS GUY AND CREATE YUR OWN CUSTOM PANELS.
+	virtual	void			launchPanel(void);							// Dispose of current and launch a newly created panel.
+	virtual	void			loop(void);										// Tell the current panel its loop time.
+	virtual	const char*	getProgramPath(const char* fileName);	// Want the path to a file in our program folder?
+	virtual	const char*	getStdIconPath(stdIcons theIcon);
+	virtual	const char*	getPanelFolder(int panelID);
+	virtual	const char*	getPanelIconPath(int panelID);
+	
+	// Calls to be overwritten by user version. (That would be you!)
+	virtual	void			beep(void) = 0;
+	virtual	int			getTonePin(void) = 0;
+	virtual	const char*	getSystemFolder() = 0;
+	virtual	const char* getPanelName(int panelID) = 0;
+	
+				char*		pathBuff;			// Workspace for building up file paths.
+				char*		systemPath;
+				char*		programPath;
+				char*		iconPath;
+				char*		kbdIconPath;
+				char*		stdIconPath;
+				char*		imagePath;
+				char*		appPath;
+				panel*	mPanel;
+				bmpMask	icon60Mask;
+				bmpMask	icon32Mask;
+				bmpMask	icon22Mask;
+};
+
+extern int		nextPanel;
+extern lilOS*	OSPtr;			// Need OS things? Here's the address.
+extern panel*	ourPanel;
+
+#endif

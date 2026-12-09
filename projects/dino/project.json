@@ -1,0 +1,14 @@
+{
+  "name": "Dino Game",
+  "order": 8,
+  "description": "T-rex runner on an OLED: press the rotary encoder to start and to jump; the score counts up on a TM1637 display.",
+  "author": "Ishani and Arijit Sengupta (diagram by Ami Sung)",
+  "license": "Sketch: not stated. TM1637Display.cpp/.h: LGPL-2.1 (avishorp)",
+  "source": "Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/DIno.zip); original: https://wokwi.com/projects/346178932556431954",
+  "board": "uno",
+  "main": "Dino.ino",
+  "libraries": [
+    "U8glib@1.19.1"
+  ],
+  "controls": "Press the rotary encoder's knob (click it, or press Space) to start; press again to jump over the cacti. After a crash, press once to go back to the start screen."
+}

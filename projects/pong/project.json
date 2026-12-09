@@ -1,0 +1,16 @@
+{
+  "name": "Pong",
+  "order": 7,
+  "description": "Pong on a 128x64 SSD1306 OLED: you against the Arduino Nano, first to 9.",
+  "author": "Maverick (based on Arduino Pong by eholk)",
+  "license": "Not stated in the project files",
+  "source": "Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/pong.zip); original: https://wokwi.com/projects/348849468083274322",
+  "board": "nano",
+  "main": "pong.ino",
+  "libraries": [
+    "Adafruit BusIO@1.17.4",
+    "Adafruit GFX Library@2.0.0",
+    "Adafruit SSD1306@2.5.18"
+  ],
+  "controls": "Hold the top button (or the Up arrow key) to move your paddle (right side) up, the bottom button (Down arrow key) to move it down. The score is at the bottom of the screen."
+}

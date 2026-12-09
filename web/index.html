@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>REL Simulator</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="workspace" class="workspace">
+    <section id="left" class="pane left">
+      <div class="tabbar" role="tablist" aria-label="Files">
+        <div id="file-tabs" class="tabs"></div>
+        <button id="file-menu-button" class="tab-menu" aria-label="File actions" aria-haspopup="menu">▾</button>
+        <div id="file-menu" class="menu file-menu" role="menu" hidden></div>
+      </div>
+      <div id="editor" class="editor"></div>
+      <div id="libraries" class="libraries" hidden></div>
+    </section>
+
+    <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="Resize panes" tabindex="0"></div>
+
+    <section id="right" class="pane right">
+      <div class="tabbar" role="tablist" aria-label="Views">
+        <div class="tabs">
+          <button class="tab active" role="tab" data-view="simulation" aria-selected="true">Simulation</button>
+          <button class="tab" role="tab" data-view="description" aria-selected="false">Description</button>
+        </div>
+        <div class="tabbar-end">
+          <span id="status" class="status" role="status"></span>
+          <select id="project-select" class="project-select" aria-label="Project" title="Open a project"></select>
+        </div>
+      </div>
+
+      <div id="sim-view" class="sim-view">
+        <div id="canvas" class="canvas" tabindex="0" aria-label="Circuit">
+          <div id="world" class="world">
+            <div id="parts"></div>
+            <svg id="wires" class="wires" aria-hidden="true"></svg>
+            <svg id="pins" class="pins"></svg>
+          </div>
+          <ul id="warnings" class="warnings"></ul>
+        </div>
+
+        <div class="toolbar">
+          <button id="run" class="fab run" title="Start the simulation (Ctrl+Enter)" aria-label="Start the simulation">
+            <svg class="icon-play" viewBox="0 0 24 24" width="26" height="26"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+            <svg class="icon-stop" viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+          <button id="add" class="fab add" title="Add a part" aria-label="Add a part" aria-haspopup="menu">
+            <svg viewBox="0 0 24 24" width="26" height="26"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>
+          </button>
+          <button id="more" class="fab more" title="More" aria-label="More options" aria-haspopup="menu">
+            <svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="5.5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="18.5" r="2" fill="currentColor"/></svg>
+          </button>
+          <div id="add-menu" class="menu tool-menu parts-menu" role="menu" hidden>
+            <input id="parts-search" class="parts-search" type="search" placeholder="Search parts (LED, sensor, LCD…)" aria-label="Search parts" autocomplete="off">
+            <div id="parts-list" class="parts-list"></div>
+          </div>
+          <div id="more-menu" class="menu tool-menu more-menu" role="menu" hidden>
+            <button role="menuitem" data-action="serial">Serial monitor</button>
+            <button role="menuitem" data-action="sound">Mute sound</button>
+            <button role="menuitem" data-action="fit">Fit circuit to view</button>
+            <button role="menuitem" data-action="restart">Restart simulation</button>
+            <div class="menu-sep"></div>
+            <button role="menuitem" data-action="new-project">New project…</button>
+          </div>
+        </div>
+
+        <aside id="props" class="props" aria-label="Properties" hidden></aside>
+        <aside id="controls" class="props controls" aria-label="Part controls" hidden></aside>
+
+        <div id="sim-info" class="sim-info" hidden>
+          <span id="sim-time">00:00.000</span>
+          <span id="sim-speed" class="speed">100%</span>
+        </div>
+        <div id="overlay" class="overlay" hidden></div>
+        <section id="monitor" class="monitor" hidden>
+          <div class="monitor-head">
+            <span id="monitor-title">Serial Monitor</span>
+            <button id="monitor-clear" class="mini" title="Clear">Clear</button>
+            <button id="monitor-close" class="mini" title="Close" aria-label="Close">✕</button>
+          </div>
+          <pre id="serial" class="serial" aria-live="polite"></pre>
+          <input id="serial-input" class="serial-input" placeholder="Type here and press Enter to send to the Arduino" autocomplete="off">
+        </section>
+      </div>
+
+      <article id="description" class="description" hidden></article>
+    </section>
+  </main>
+
+  <dialog id="dialog" class="dialog"></dialog>
+
+  <script type="module" src="/dist/app.js"></script>
+</body>
+</html>

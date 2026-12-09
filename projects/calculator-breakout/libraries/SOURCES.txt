@@ -1,0 +1,17 @@
+LC_Adafruit_1947  https://github.com/leftCoast/LC_Adafruit_1947  commit d5ee046cd1c75a2722be170cb0f9321952b8d6e8 (2026-09-28)  MIT License
+LC_SPI  https://github.com/leftCoast/LC_SPI  commit e1da286b2f51565ed6f208193722723961fbd64e (2026-03-08)  MIT License
+LC_GUITools  https://github.com/leftCoast/LC_GUITools  commit 48ee680b0c9b934ac0c6da72c9c152d81d111e5b (2026-11-05)  MIT License
+LC_baseTools  https://github.com/leftCoast/LC_baseTools  commit e280917d3d944d5a1bb49359c048350317c1917c (2026-11-19)  MIT License
+LC_lilOS  https://github.com/leftCoast/LC_lilOS  commit 4f6d69345fc7be3e46a444b0c2e085908d148594 (2026-10-22)  MIT License
+LC_bmpTools  https://github.com/leftCoast/LC_bmpTools  commit 43e62bb6841e29cac01d046d8b1b7e5ef25b2714 (2026-11-06)  MIT License
+LC_docTools  https://github.com/leftCoast/LC_docTools  commit ae093bca0e99e90ad01864f6e7bc39cd59fea37e (2026-10-03)  MIT License
+LC_SDTools  https://github.com/leftCoast/LC_SDTools  commit 7727ff54a4281db494b26b28d8d7ee6acd097b10 (2026-10-03)  MIT License
+LC_modalAlerts  https://github.com/leftCoast/LC_modalAlerts  commit eb5df0f825eac111c3ee159d5ed23a358eb65ec6 (2026-10-22)  MIT License
+LCP_rpnCalc  https://github.com/leftCoast/LCP_rpnCalc  commit 7dae41d52d18c9d6de574611e170c640d1fea23b (2026-11-20)  MIT License
+LC_RPNCalculator  https://github.com/leftCoast/LC_RPNCalculator  commit 4574b2749b8f6c85d69e67898c0dde33926e53f6 (2025-12-06)  MIT License
+LCP_breakout  https://github.com/leftCoast/LCP_breakout  commit 6ea9adbff6c62fbaf109f18ce6b5fc1c1606f95f (2025-12-18)  MIT License
+LC_piezoTunes  https://github.com/leftCoast/LC_piezoTunes  commit a6003b6e6aaa1ae8338c1ad8ea57c3555ab67279 (2026-01-12)  MIT License
+LCP_iconEdit  https://github.com/leftCoast/LCP_iconEdit  commit 56f415f6a09de167fa2966f8a8d72a0c72c265bc (2025-12-08)  MIT License
+LC_keyboard  https://github.com/leftCoast/LC_keyboard  commit 2bd53f8e7ec8fae34ddfad127e113a353d8ab506 (2026-10-05)  MIT License
+LC_debug  https://github.com/leftCoast/LC_debug  commit 289b22a5fc1ab2e522af0edf828da2de1d91f172 (2026-10-31)  MIT License
+LC_twoDMath  https://github.com/leftCoast/LC_twoDMath  commit 9257368606993f20165a6011be4f4bfc1a6bf035 (2026-11-05)  MIT License

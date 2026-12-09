@@ -1,0 +1,19 @@
+{
+  "name": "Electronic Safe",
+  "order": 2,
+  "description": "Keypad-locked safe: LCD, 4x4 keypad, servo lock, code stored in EEPROM.",
+  "author": "Uri Shaked",
+  "license": "MIT",
+  "source": "https://github.com/wokwi/good-arduino-code/tree/2ddb70b/content/electronic-safe",
+  "board": "uno",
+  "main": "electronic-safe.ino",
+  "libraries": [
+    "LiquidCrystal@1.0.7",
+    "Keypad@3.1.1",
+    "Servo@1.3.0"
+  ],
+  "controls": "Click the keypad or type 0-9, A-D, *, #. A new safe is unlocked: press # and enter a 4-digit code twice to lock it. Enter the code to unlock; A sets a new code.",
+  "patches": [
+    "electronic-safe.ino line 24: removed a stray \".\" after a comment (\"*/.\"). Upstream typo; the file does not compile as published."
+  ]
+}

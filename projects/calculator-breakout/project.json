@@ -1,0 +1,27 @@
+{
+  "name": "Calculator, Breakout & Icon editor",
+  "order": 9,
+  "description": "A little touch-screen OS (Left Coast lilOS) on a Mega: a home screen with three apps, an HP-style RPN calculator, Breakout and an icon editor. Icons and app files load from the SD card.",
+  "author": "Jim Lee (Left Coast)",
+  "license": "Libraries and icons: MIT (Jim Lee / Left Coast LLC). Sketch: not stated in the project files",
+  "source": "Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/EXAMPLE _ Calculator, breakout & Icon editor.zip); original: https://wokwi.com/projects/320027251914572370",
+  "board": "mega",
+  "main": "Breakout_and_Icon_editor.ino",
+  "libraries": [
+    "Adafruit BusIO@1.17.4",
+    "Adafruit GFX Library@2.0.0",
+    "Adafruit ILI9341@1.7.1",
+    "Adafruit FT6206 Library@1.1.1",
+    "SD@1.3.0"
+  ],
+  "localLibraries": "libraries",
+  "sdcard": { "folder": "sdcard", "emptyFolders": ["system/images", "EIcons"] },
+  "controls": "Click (or drag on) the touch screen with the mouse. Tap an icon on the home screen to open an app; the close box at the top left of an app goes back home. Breakout: drag the paddle.",
+  "patches": [
+    "Sketch ported to the current Left Coast libraries: the library versions the Wokwi project used are no longer published (see README.md). Changes are marked \"port:\" in the code.",
+    "Breakout_and_Icon_editor.ino: renamed from \"Breakout & Icon editor.ino\" (spaces and & are not allowed in sketch file names here).",
+    "libraries/LCP_iconEdit/iconEdit.cpp: file filter rewritten for the current documentPanel API; getLocalFilePath() implemented as the author's own note in the file says it should be.",
+    "libraries/LC_lilOS/library.properties: dot_a_linkage removed (link order).",
+    "diagram.json: original from the Wokwi project zip, unchanged."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "32 Servos Dancing",
+  "order": 4,
+  "description": "Arduino Mega driving 32 servo motors in a ring: random angles, sweep, rotating wave and a compass.",
+  "author": "Koepel",
+  "license": "Public domain",
+  "source": "ServoOverdone.ino as supplied by Kanishk (WS3-DragOn-Simulator/reference/directly from site codex/ServoOverdone.zip); original: https://wokwi.com/projects/305336312628511297",
+  "board": "mega",
+  "main": "ServoOverdone.ino",
+  "libraries": [
+    "Servo@1.3.0"
+  ],
+  "controls": "No input needed: press Run and watch. The sketch loops through four sequences (about 25 s in all): 15 rounds of random angles, three slow sweeps, a rotating wave, and a compass needle that swings and settles.",
+  "patches": [
+    "diagram.json: original from the Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/ServoOverdone.zip)."
+  ]
+}

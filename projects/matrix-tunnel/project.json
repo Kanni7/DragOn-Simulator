@@ -1,0 +1,12 @@
+{
+  "name": "32x32 LED Matrix Tunnel",
+  "order": 6,
+  "description": "Arduino Mega bit-bangs a 32x32 'tunnel' animation to sixteen MAX7219 8x8 LED matrices.",
+  "author": "sutaburosu",
+  "license": "Not stated in the project files",
+  "source": "Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/mega-7219-matrix-tunnel.zip); original: https://wokwi.com/projects/318864638990090834",
+  "board": "mega",
+  "main": "mega-7219-matrix-tunnel.ino",
+  "libraries": [],
+  "controls": "No input needed: press Run and watch the rings fly towards you while the tunnel's centre drifts around."
+}

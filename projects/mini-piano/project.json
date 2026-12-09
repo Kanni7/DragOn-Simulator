@@ -1,0 +1,12 @@
+{
+  "name": "Mini Piano",
+  "order": 5,
+  "description": "Eight colored buttons play C4 to C5 on a buzzer.",
+  "author": "Uri Shaked",
+  "license": "MIT",
+  "source": "Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/mini-piano.zip); original: https://wokwi.com/projects/291958456169005577",
+  "board": "uno",
+  "main": "mini-piano.ino",
+  "libraries": [],
+  "controls": "Click a button or press keys 1-8 (1 is the lowest note, 8 the highest). Hold a key to keep the note sounding."
+}

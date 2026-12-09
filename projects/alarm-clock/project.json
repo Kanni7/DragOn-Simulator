@@ -1,0 +1,19 @@
+{
+  "name": "Alarm Clock with RTC",
+  "order": 3,
+  "description": "4-digit 7-segment clock with alarm and snooze, keeping time on a DS1307.",
+  "author": "Uri Shaked",
+  "license": "MIT",
+  "source": "https://github.com/wokwi/good-arduino-code/tree/2ddb70b/content/alarm-clock",
+  "board": "uno",
+  "main": "alarm-clock.ino",
+  "libraries": [
+    "SevSeg@3.7.0",
+    "RTClib@2.1.4"
+  ],
+  "bundled": "Button.h/Button.cpp: wokwi/Button (repeat branch, a5250c2), MIT, Michael D K Adams",
+  "controls": "Buttons (or keys H, M, A): Hours / Minutes set the time. Alarm toggles the alarm and shows its time (press Hours/Minutes then to change it). When ringing: short press snoozes 9 min, hold over 1 s to stop. The clock starts at your computer's time.",
+  "patches": [
+    "diagram.json: original from the Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/alarm-clock.zip); added keyboard keys h/m/a to the Hours/Minutes/Alarm buttons."
+  ]
+}

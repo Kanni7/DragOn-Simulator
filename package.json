@@ -1,0 +1,33 @@
+{
+  "name": "rel-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Wokwi-style Arduino simulator prototype (avr8js + wokwi-elements)",
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && node server/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check:browser": "node scripts/browser-check.mjs",
+    "check:sandbox": "node scripts/sandbox-check.mjs",
+    "setup:arduino": "node scripts/setup-arduino.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
+    "@wokwi/elements": "^1.9.2",
+    "avr8js": "^0.21.1",
+    "codemirror": "^6.0.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.2"
+  }
+}

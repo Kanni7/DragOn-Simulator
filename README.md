@@ -1,0 +1,312 @@
+# REL Simulator
+
+A local, Wokwi-style Arduino simulator that runs on Windows. Code editor on
+the left, circuit on the right: press ▶ and play with the circuit. Click
+buttons and keypads, watch LEDs, LCDs, 7-segment displays and servos, hear the
+buzzer, and use the serial monitor. Code is compiled locally with arduino-cli.
+The firmware runs in the browser on [avr8js](https://github.com/wokwi/avr8js).
+Nothing talks to an online service once dependencies are installed.
+
+Built only from open-source components, public datasheets and MIT-licensed
+example code. No Wokwi site code is used.
+
+Besides the example projects there is an **open world (sandbox)**: start a
+blank project on an Uno, Nano or Mega, add any of 40+ parts, wire them, write
+your own sketch and run it. Your projects are saved on this computer in
+`my-projects/` (see [Open world](#open-world-your-own-projects)).
+
+![Simon with score: game over, "--" on the score display, serial monitor open](docs/screenshots/simon-with-score.png)
+
+## Projects
+
+| Project | Parts | Source |
+|---|---|---|
+| Simon Says Game (with score) | Uno, 4 LEDs, 4 buttons, buzzer, 2× 7-segment digit, 2× 74HC595 | sketch supplied from the featured project (header: © 2022 Uri Shaked, MIT); `pitches.h` from [good-arduino-code/simon](https://github.com/wokwi/good-arduino-code/tree/2ddb70b/content/simon), MIT |
+| Electronic Safe | Uno, 16x2 LCD, 4x4 keypad, servo, EEPROM | [good-arduino-code/electronic-safe](https://github.com/wokwi/good-arduino-code/tree/2ddb70b/content/electronic-safe), MIT, Uri Shaked |
+| Alarm Clock with RTC | Uno, 4-digit 7-segment, 3 buttons, buzzer, DS1307 | [good-arduino-code/alarm-clock](https://github.com/wokwi/good-arduino-code/tree/2ddb70b/content/alarm-clock), MIT, Uri Shaked |
+| 32 Servos Dancing (ServoOverdone) | Mega 2560, 32 servos | `ServoOverdone.ino` by Koepel, public domain; sketch and `diagram.json` from the Wokwi project zip supplied by Kanishk |
+| Mini Piano | Uno, 8 buttons, buzzer | Wokwi project zip supplied by Kanishk; © 2021 Uri Shaked, MIT |
+| 32x32 LED Matrix Tunnel | Mega 2560, 4× MAX7219 4-unit matrix modules (16 MAX7219s) | Wokwi project zip; sutaburosu (licence not stated) |
+| Pong | Nano, 128x64 SSD1306 I2C OLED, 2 buttons, buzzer + resistor | Wokwi project zip; Maverick, based on eholk's Arduino Pong (licence not stated) |
+| Dino Game | Uno, 128x64 I2C OLED (U8glib SH1106 driver), TM1637 4-digit display, KY-040 encoder, buzzer | Wokwi project zip; Ishani and Arijit Sengupta; `TM1637Display` by avishorp, LGPL-2.1 |
+| Calculator, Breakout & Icon editor | Mega 2560 (65 KB "fake RAM"), 2.8" ILI9341 TFT + FT6206 cap-touch, microSD card, buzzer | Wokwi project zip; Jim Lee (Left Coast) lilOS, apps and icons, MIT. Sketch ported to the current Left Coast libraries ([details](projects/calculator-breakout/README.md)) |
+| Blink | Uno, LED | own example |
+
+The sketch files are byte-for-byte the upstream files, with one exception:
+`electronic-safe.ino` line 24 has a stray `.` after a comment (`*/.`), so it
+doesn't compile as published. That one character is removed (recorded in its
+`project.json`). The Alarm Clock's `Button.h/.cpp` come from
+[wokwi/Button](https://github.com/wokwi/Button) (repeat branch, a5250c2, MIT),
+the version with `set_repeat()` that the sketch needs. Each folder keeps the
+upstream `LICENSE`, and the Safe and Alarm Clock keep their upstream
+`README.md` (shown in the Description tab). The Simon sketch is used exactly as
+supplied. Simon, Alarm Clock and 32 Servos use the original `diagram.json` from the
+Wokwi project zips Kanishk supplied (`WS3-DragOn-Simulator/reference/Wokwi/`), so the circuits are laid out and wired
+exactly as on the site. The only change: the Alarm Clock's three buttons got keyboard
+keys (`"key": "h"`, `"m"`, `"a"`), which the original file doesn't have.
+
+## Setup (Windows)
+
+Needs Node.js 20 or newer (tested with 24.14) and git.
+
+```powershell
+winget install --id ArduinoSA.CLI --exact   # Arduino CLI (one time)
+npm install
+npm run setup:arduino                       # AVR core 1.8.8 + the libraries the projects use
+```
+
+If `arduino-cli` isn't on PATH in a new terminal, the server also looks in
+`C:\Program Files\Arduino CLI\`, or you can set `ARDUINO_CLI` to the full path.
+
+Libraries installed by `setup:arduino` (pinned, from the projects' `project.json`):
+Adafruit BusIO 1.17.4, Adafruit FT6206 Library 1.1.1, Adafruit GFX Library 2.0.0,
+Adafruit ILI9341 1.7.1, Adafruit SSD1306 2.5.18, Keypad 3.1.1, LiquidCrystal 1.0.7,
+RTClib 2.1.4, SD 1.3.0, Servo 1.3.0, SevSeg 3.7.0, U8glib 1.19.1; and for the
+sandbox's parts: LiquidCrystal I2C 1.1.2, DHT sensor library 1.4.7, Adafruit
+Unified Sensor 1.1.15, Adafruit NeoPixel 1.15.6. The Calculator
+project also brings its own Left Coast libraries in `projects/calculator-breakout/libraries/`.
+
+## Run
+
+```powershell
+npm start
+```
+
+Open http://127.0.0.1:5175 and pick a project in the drop-down at the top
+right (or open `http://127.0.0.1:5175/#electronic-safe` directly).
+
+![Workspace: file tabs and code editor on the left, Simulation/Description on the right](docs/screenshots/workspace.png)
+
+**Left: the code.** One tab per file (sketch, `README.md`, headers,
+`diagram.json`), then **Library Manager** (the libraries the project uses) and
+▾ (all files, plus *Reset all files to the original*). The editor is CodeMirror
+with C++/JSON/Markdown highlighting, line numbers, folding, search (Ctrl+F),
+bracket matching and undo per file. Edits are kept in the browser per project;
+an edited file's tab shows a dot.
+
+**Right: the simulation.**
+
+- ▶ (or Ctrl+Enter) compiles and starts; it turns into ■ to stop. The
+  simulated time and speed show at the top right.
+- Click buttons and keypad keys, or use the keyboard: Simon `1`–`4`, the
+  Safe's keypad keys `0`–`9 A`–`D * #`, the Alarm Clock `H`, `M`, `A`
+  (also listed in the **Description** tab).
+- Touch screens: click or drag on the display with the mouse (the Calculator,
+  Breakout & Icon editor project).
+- The serial monitor opens when the sketch prints. Type a line and press Enter
+  to send it to the Arduino. Compile errors show in the same panel.
+- ⋮ menu: serial monitor, mute, fit circuit to view, restart.
+- Circuit editing (while stopped): drag parts, drag the background to pan,
+  wheel to zoom; **+** adds a part; click a pin, then another pin, to add a
+  wire (Esc cancels); click a part or wire and press **Delete**; **R** rotates
+  the selected part. Every change is written into `diagram.json`.
+- **Description** shows the project's details and README.
+- The DS1307 starts at your computer's time. EEPROM starts blank (0xFF) on every run.
+
+## Open world: your own projects
+
+![Sandbox: an I2C LCD shows the DHT22's temperature and humidity, a potentiometer sets how many LEDs of a NeoPixel ring light up](docs/screenshots/sandbox.png)
+
+Pick **＋ New project…** in the project drop-down (also in ▾ and ⋮), give it a
+name and choose a board. You get the board and an empty sketch.
+
+- **＋** opens the parts list: search it, click a part (it goes to a free spot)
+  or drag it onto the canvas. Adding a board **replaces** the current one; wires
+  to pins the new board also has are kept.
+- **Wire**: click a pin, then another pin (Esc cancels).
+- **Properties**: click a part (while stopped) to edit it in the panel at the top
+  left: LED colour, resistor value, LCD parallel/I2C and address, 7-segment
+  digits and common pin, ring size, starting sensor values, keyboard key for a
+  button, and so on. Click a wire to recolour it. Delete and Rotate are there too.
+- **Code**: write the sketch on the left. ▾ → *New file…* adds `.h`/`.cpp`
+  files; × on a tab deletes one. Every installed Arduino library can be
+  `#include`d. The **Library Manager** tab lists them (with their headers) and
+  can search the Arduino library index and install more (installing needs internet).
+- **Run** with ▶. Buttons, keypads, potentiometers, the joystick, slide and DIP
+  switches work with the mouse. **Click a sensor while it runs** (light,
+  temperature, DHT22, distance, PIR motion, tilt) to change what it measures with
+  a slider or button.
+- **Saving** is automatic: each project is a folder in `my-projects/<name>/`
+  (`sketch.ino`, `diagram.json`, `project.json`, any extra files). A dot on a tab
+  means "not saved yet"; Ctrl+S saves at once. ▾ also has *Rename*, *Duplicate*
+  and *Delete* (moved to `my-projects/.trash/`, not erased).
+- Any **example** can be kept as your own: ▾ → *Save a copy to My projects*.
+  (The Calculator's own `libraries/` folder and SD card files are not copied.)
+
+`my-projects/` is git-ignored: your sketches are not part of the simulator's
+code. Set `REL_MY_PROJECTS` to keep them somewhere else.
+
+### Parts
+
+| Category | Parts | Simulated as |
+|---|---|---|
+| Boards | Arduino Uno, Nano, Mega 2560 | ATmega328P / ATmega2560 (avr8js) |
+| Basic | LED, resistor, pushbutton (12 mm and 6 mm), buzzer | LED lit/brightness from current direction and PWM; resistors pass levels and form voltage dividers (value in Ω, `4.7k`, `1M`) |
+| Input | potentiometer, slide potentiometer, slide switch, DIP switch (8), analog joystick, rotary encoder KY-040, 4x4 keypad | wiper voltage = position × supply; joystick at rest reads 512, up/left raise VERT/HORZ, SEL to GND |
+| Sensors | light sensor (LDR module), NTC temperature, DHT22, HC-SR04 ultrasonic, PIR motion, tilt switch | LDR: R = 50 kΩ·10^0.7 / lux^0.7 with 10 kΩ, DO low when lit; NTC: 10 kΩ, β 3950 with 10 kΩ (Wokwi's example formulas read back the set lux/°C); DHT22: AM2302 one-wire timing; HC-SR04: 58.3 µs per cm echo; PIR: high for `delayTime` s |
+| Displays | LCD 16x2 and 20x4 (parallel or I2C backpack 0x27/0x3F), SSD1306 OLED, 7-segment (1-4 digits), TM1637, MAX7219 matrix, ILI9341 touch TFT | HD44780 + PCF8574 backpack for `LiquidCrystal_I2C` |
+| Lights | RGB LED (common cathode/anode, PWM colours), LED bar graph, NeoPixel, NeoPixel ring, NeoPixel matrix | WS2812 bit timing decoded from the pin (works with `Adafruit_NeoPixel`), chains through DOUT |
+| Motion & sound | servo, buzzer | |
+| Chips & modules | 74HC595, DS1307 RTC, microSD card | |
+
+Every module checks its own VCC/GND wiring: an unpowered sensor drives nothing.
+
+## Tests
+
+```powershell
+npm test                # compiles every project and plays it headless
+npm start               # in one terminal, then in another:
+npm run check:browser   # drives the real page in headless Microsoft Edge
+npm run check:sandbox   # builds, runs, saves and deletes a sandbox project in the real page
+```
+
+`check:sandbox` creates and deletes test projects. To keep them out of your own
+`my-projects/`, start the server with `REL_MY_PROJECTS` pointing at a temporary
+folder (see the top of `scripts/sandbox-check.mjs`).
+
+### Results (9 Dec 2026, Windows 11, Node 24.14, arduino-cli 1.6.0, arduino:avr 1.8.8)
+
+Headless (`npm test`): **39/39 pass**. The table lists the main checks; the projects from the Wokwi zips
+(Mini Piano, LED Matrix Tunnel, Pong, Dino, 32 Servos, Mega) have their own tests in `test/featured.test.mjs`,
+`test/mega.test.mjs` and `test/projects.test.mjs`.
+
+| Project | What the test does and checks |
+|---|---|
+| Simon (with score) | Plays 3 rounds; each flash plays its note (G3 196, C4 262, E4 330, G5 784 Hz ±2%); earlier colours repeat in order; the score digits show ` 0`, ` 1`, ` 2`; level-up jingle E4 G4 E5 C5 D5 G5; a wrong press prints `Game over! your score: 2`, plays D#5 D5 C#5, shows `--`, then ` 0` and a new game starts |
+| 74HC595 | Model: shifts on SHCP, outputs change only on the STCP pulse, MR clears the shift register (not the latch), OE high floats the outputs. In Simon: the two chained chips each hold their own byte of the 16 shifted bits |
+| Serial input | Text typed before `Serial.begin()` is delivered once the receiver is on; an 83-character line (longer than the 64-byte buffer) and a second line arrive intact; 9600 baud pacing (~1 ms per character) |
+| Electronic Safe | `Welcome!` + animated `ArduinoSafe v1.0`; lock/unlock icons in CGRAM; `#` → new code `1234` (masked `[***_]`) → confirm → servo 90° → 20°, `Safe Locked!`; `0000` → `Access Denied!`, still locked; `1234` → `Unlocked!`, servo 90°; EEPROM holds `0, 4, "1234"` |
+| Alarm Clock | Display shows the RTC time (12:34); colon blinks each second; Hours/Minutes buttons change the RTC; alarm button shows ` 0FF` / ` 0n ` (SevSeg draws o as 0) and the alarm time; at 13:45 it rings 500 / 800 Hz; short press snoozes (`****`, silent); re-arming rings again; a 1.3 s press stops it |
+| Calculator, Breakout & Icon editor | Every SD-card file reads back byte-for-byte from the FAT16 image; lilOS boots to the home screen with its three icons loaded from the card; tapping the calculator icon opens it and `2 Enter 3 +` shows exactly the same pixels as `5 Enter`; Breakout's paddle follows the finger (x = 190, then 40); the icon editor opens with its toolbar and writes its working file to the card |
+| Blink | Baseline 500 ms, delay edit, rewiring, serial removal, stop |
+| Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive; LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
+| Models | Netlist drive/pull-up/resistor rules, diagram warnings, HEX checksum, HD44780 4-bit protocol, DS1307 BCD + rollover, 74HC595 function table |
+
+Sandbox (`check:sandbox`): **13/13 pass**, no console errors. New project dialog
+(Uno), palette search and add, 8 wires drawn by clicking pins, LED and wire colour
+changed in the properties panel, autosave to disk checked through the API, run:
+pot at 0 then 767 changes `analogRead()` and the PWM LED brightness (0.9), clicking
+the light sensor while running and moving its slider changes the lux the sketch
+prints (500 → 10), Library Manager filter, new file + delete, board swapped to a
+Mega (wires kept, compiles and runs), copy of the Blink example, both test projects deleted.
+
+Browser (`check:browser`): **12/12 pass**, no console errors. Checks the
+layout (tabs, dark editor with syntax colours, round ▶ + ⋮ buttons, dark
+canvas, nothing shown before Run) and the Description and Library Manager tabs.
+Simon is played with mouse clicks and then the keyboard while the score digits
+are read; the Safe with keypad clicks and keyboard (`#`, digits); the Alarm
+Clock is compared against the computer's clock and its buttons pressed. Blink
+is edited by typing in the editor, run with Ctrl+Enter, broken (compile error
+shown) and reset. On the canvas a part is dragged, a resistor added, wired,
+rotated and deleted (all checked in `diagram.json`). The Calculator project
+boots to its home screen, the calculator icon is tapped with the mouse and a
+digit typed on it. Switching projects stops the running one. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
+
+Performance: compiles take 1.5–5 s (cached per project). The browser holds
+100% real-time speed.
+
+## How it works
+
+```
+project files ──POST /api/compile──▶ arduino-cli (local) ──▶ HEX
+                                                              │
+diagram.json ──▶ netlist (wires, switches, resistors)         ▼
+                   │  ▲                     avr8js ATmega328P: timers, GPIO,
+      part models ─┘  └── pin levels ────── USART, ADC, TWI (I2C), EEPROM
+  (LED, button, keypad, LCD, 7-seg, servo, buzzer, DS1307, 74HC595)
+                   │
+                   ▼
+        <wokwi-*> elements, Web Audio, serial monitor
+```
+
+- Nets resolve from strong drivers (MCU outputs, rails), weak drivers (through
+  resistors) and pull-ups. Buttons and keypad keys are switches that join nets.
+- Analog: a part can drive a net with a voltage (potentiometer wiper, sensor
+  output); it reads as HIGH from 2.5 V. `analogRead()` asks the net for its
+  voltage when the conversion starts: a driven net gives its voltage, an
+  undriven one the resistor divider to its driven neighbours (and the internal
+  pull-up, ~35 kΩ). A floating input reads a random stray voltage.
+- Displays are judged the way the eye sees them: each LED and segment tracks
+  how long it was lit over the last 40 ms, so multiplexed digits and PWM work.
+  A light that switched only once in that window shows its new state at once,
+  so a shift register's new digit appears without blending.
+- The 74HC595 shifts on SHCP's rising edge, copies to its outputs on STCP's
+  rising edge, clears on MR low and floats its outputs while OE is high
+  (datasheet behaviour). It is drawn by a small custom element (DIP-16).
+- The LCD models the HD44780 protocol (4-bit init, DDRAM/CGRAM, cursor). The
+  servo reads pulse widths (544–2400 µs → 0–180°). The buzzer measures the
+  pin's period. The DS1307 answers on I2C address 0x68 with BCD time and 56 bytes of RAM.
+
+| Path | What |
+|---|---|
+| `projects/<slug>/` | project.json, upstream sketch files, LICENSE, diagram.json (Calculator: also `libraries/` and `sdcard/`) |
+| `src/sim/simulation.mjs` | MCU + netlist + part models (shared by browser and tests) |
+| `src/sim/netlist.mjs`, `duty.mjs`, `i2c.mjs` | nets, lit-time tracking, I2C bus |
+| `src/sim/parts/` | part behaviour models (incl. `hc595.mjs`; `tft.mjs`: ILI9341 + FT6206 and the microSD card) |
+| `src/sim/fat.mjs` | FAT16 SD-card image built from a folder of files |
+| `src/sim/mcu.mjs`, `boards.mjs` | ATmega328P and ATmega2560 peripherals (Mega: timers 0-5, ports A-L, its own interrupt vectors); Uno, Nano and Mega pin maps |
+| `server/` | local HTTP server (127.0.0.1 only), project loader, arduino-cli wrapper; `my-projects.mjs` (your projects), `libraries.mjs` (Library Manager) |
+| `my-projects/` | your own sandbox projects (git-ignored) |
+| `src/sim/parts/inputs.mjs`, `outputs.mjs` | sandbox parts: potentiometers, joystick, switches, LDR, NTC, DHT22, HC-SR04, PIR, tilt; RGB LED, bar graph, NeoPixels |
+| `web/catalog.mjs` | parts palette, editable properties, live sensor controls, new-project template |
+| `web/` | single-page UI: `main.mjs` (app, canvas), `editor.mjs` (CodeMirror), `markdown.mjs` (README view), `elements/` (own drawings: 74HC595, OLED, TM1637, MAX7219 matrix, ILI9341 touch display); bundled to `web/dist/app.js` by `npm run build` |
+| `test/`, `scripts/browser-check.mjs` | verification |
+
+## Licences
+
+| Component | Licence | Use |
+|---|---|---|
+| Simon, Electronic Safe, Alarm Clock sketches and READMEs | MIT (Uri Shaked) | example projects, LICENSE kept in each folder |
+| wokwi/Button (repeat branch) | MIT (Michael D K Adams) | bundled in the Alarm Clock project |
+| avr8js 0.21.1 | MIT | AVR CPU emulation (bundled) |
+| @wokwi/elements 1.9.2 | MIT | board/part graphics (bundled) |
+| lit 3.3 | BSD-3-Clause | dependency of @wokwi/elements (bundled) |
+| CodeMirror 6 (codemirror, @codemirror/*, @lezer/*) | MIT | code editor (bundled) |
+| LiquidCrystal, Servo | LGPL-2.1 | compiled into the firmware, as with any Arduino build |
+| Keypad 3.1.1 | GPL-3.0 | compiled into the Safe's firmware |
+| SevSeg 3.7.0 | MIT | compiled into the Alarm Clock firmware |
+| RTClib 2.1.4, Adafruit BusIO | MIT | compiled into the Alarm Clock firmware |
+| Left Coast libraries (17), lilOS icons | MIT (Jim Lee / Left Coast LLC) | bundled in the Calculator project; compiled into its firmware / on its SD card |
+| Adafruit ILI9341 1.7.1, FT6206 1.1.1 | MIT | compiled into the Calculator firmware |
+| Adafruit GFX 2.0.0 | BSD | compiled into the Pong and Calculator firmware |
+| SD 1.3.0 | GPL-3.0 | compiled into the Calculator firmware |
+| LiquidCrystal I2C 1.1.2 (Frank de Brabander) | no licence file in the release | compiled into sandbox sketches that include it |
+| DHT sensor library 1.4.7 | MIT (Adafruit) | compiled into sandbox sketches that include it |
+| Adafruit Unified Sensor 1.1.15 | Apache-2.0 | dependency of the DHT library |
+| Adafruit NeoPixel 1.15.6 | LGPL-3.0 | compiled into sandbox sketches that include it |
+| esbuild / playwright-core | MIT / Apache-2.0 | dev only |
+| arduino-cli 1.6.0 | GPL-3.0 | run as a separate program, not bundled |
+| Arduino AVR core 1.8.8 | LGPL-2.1 | compiled into the firmware |
+
+MIT and BSD notices must ship with any distributed build. Get team approval
+before integrating, per the working guidelines.
+
+## Known limits
+
+- The four projects from the Wokwi zips use their original `diagram.json` unchanged, including the wire
+  routing instructions ("v-24", "h10", "*"). The docs don't say which way the last gap is closed; the simulator
+  closes it horizontally first, then vertically, which is the rule that makes all of these diagrams line up.
+- New part models: SSD1306 OLED on I2C (page/column commands are accepted in every addressing mode, so the
+  U8glib SH1106 driver works; like a real SSD1306 in page mode, its 2-column offset makes the last 2 columns
+  wrap to the left edge), TM1637 (colon module), MAX7219 matrix (`fc16` layout only), KY-040 encoder. Their
+  drawings (`web/elements/modules.mjs`) are own artwork, not Wokwi's.
+- Calculator, Breakout & Icon editor: the library snapshots the Wokwi original was built with are not
+  published, so its sketch is ported to the current Left Coast libraries (changes marked `port:`), and three
+  libraries carry small build fixes. Its SD card is built in memory from `sdcard/` at each Run; files the
+  sketch writes are lost when it stops. It uses Wokwi's `__fakeRamSize` (65 000 bytes of data memory on the
+  Mega), which a real Mega does not have. ILI9341 display reads and multi-block SD transfers are not modelled.
+- Boards: Uno and Nano (ATmega328P), Mega 2560 (ATmega2560). On the Mega, ADC channels 8-15 (A8-A15 as analog
+  inputs), USART1-3 and pin-change interrupts PCINT8-15 are not modelled yet.
+- Parts: see the [parts table](#parts). Not modelled yet: stepper motors, IR remote/receiver, MPU6050, HX711,
+  sound/gas/flame sensor modules, ESP32 and other non-AVR boards.
+- Analog values are solved one level deep: a divider between driven nets works, a chain of resistors
+  between undriven nets does not. Resistor values only matter for analog readings (digitally a resistor
+  passes a level, as before). LED current and brightness don't depend on the resistor.
+- The tilt switch (OUT high while tilted) and the LDR module's DO (low when lit, threshold 2.5 V by
+  default) are own models: the modules' behaviour isn't specified in a datasheet.
+- Sandbox: canvas edits have no undo (diagram.json's editor tab has), one board per circuit, and the
+  Library Manager's install needs internet (listing and search work offline).
+- Wires are routed automatically (Wokwi's hand-drawn wire bends in
+  `diagram.json` are not used). Rotation is in steps of 90°.
+- Circuit edits apply on the next Run; the canvas can be edited only while stopped.
+- All nine projects from the Wokwi zips run here; Blink is our own example.

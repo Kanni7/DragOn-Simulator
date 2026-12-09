@@ -1,0 +1,16 @@
+{
+  "name": "Simon Says Game",
+  "order": 1,
+  "description": "Simon game with a two-digit score display driven by two chained 74HC595 shift registers.",
+  "author": "Uri Shaked",
+  "license": "MIT",
+  "board": "uno",
+  "main": "simon-with-score.ino",
+  "libraries": [],
+  "source": null,
+  "sourceNote": "simon-with-score.ino: supplied by the user from the featured project page (Copyright (C) 2022, Uri Shaked, MIT). pitches.h: from wokwi/good-arduino-code (MIT). Wiring and README: written for this simulator.",
+  "controls": "Watch the sequence, then repeat it: click the buttons or press 1 (red), 2 (green), 3 (blue), 4 (yellow). The display shows your score.",
+  "patches": [
+    "diagram.json: original from the Wokwi project zip supplied by Kanishk (WS3-DragOn-Simulator/reference/Wokwi/simon-with-score.zip)."
+  ]
+}

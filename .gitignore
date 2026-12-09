@@ -1,0 +1,5 @@
+node_modules/
+web/dist/
+.cache/
+# Projects made in the sandbox (yours, not part of the simulator)
+my-projects/

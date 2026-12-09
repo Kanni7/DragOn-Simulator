@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site reference vs REL Simulator</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 32px 48px; font: 15px/1.5 Arial, sans-serif; background: #1e1e1e; color: #eee; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid #444; }
+  h3 { font-size: 15px; margin: 18px 0 8px; color: #bbb; font-weight: normal; }
+  p.lead { color: #aaa; margin: 0 0 8px; max-width: 900px; }
+  a { color: #5aa7ec; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .col { background: #262626; border: 2px solid #3a3a3a; border-radius: 8px; padding: 12px; }
+  .col.chosen { border-color: #3aa344; }
+  .col header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .col header strong { font-size: 16px; }
+  .col header .tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #444; color: #ddd; }
+  .col header button { margin-left: auto; }
+  img { width: 100%; display: block; border: 1px solid #444; border-radius: 4px; background: #333; cursor: zoom-in; }
+  .missing { height: 220px; display: flex; align-items: center; justify-content: center; text-align: center;
+             border: 1px dashed #555; border-radius: 4px; color: #999; padding: 20px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid #3a3a3a; }
+  th { color: #aaa; font-weight: normal; font-size: 13px; }
+  td:first-child { color: #bbb; width: 18%; }
+  button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 4px; border: 1px solid #555; background: #333; color: #eee; cursor: pointer; }
+  button[aria-pressed=true] { background: #3aa344; border-color: #3aa344; color: white; }
+  #verdict { margin-top: 10px; color: #8fd18f; min-height: 1.5em; }
+  dialog { padding: 0; border: 0; background: transparent; max-width: 96vw; }
+  dialog img { max-height: 94vh; width: auto; max-width: 96vw; cursor: zoom-out; }
+  dialog::backdrop { background: #000c; }
+  @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>"Directly from site" vs what I made</h1>
+<p class="lead">
+  Left: the pages in <code>REL Intern/WS3-DragOn-Simulator/reference/directly from site codex/</code>. Right: <code>rel-simulator</code> (my build).
+  All screenshots taken 08 Dec 2026 in Edge at 1600×900. Click any picture to enlarge.
+  Press <b>Pick this</b> on the side you want to go forward with. The choice is only saved in this browser.
+</p>
+
+<!-- ================= SIMON ================= -->
+<h2>1. Simon Says Game (with score)</h2>
+
+<h3>Whole page</h3>
+<div class="pair" data-project="simon">
+  <div class="col" data-side="site">
+    <header><strong>Directly from site</strong><span class="tag">Simon says.html</span>
+      <button data-pick>Pick this</button></header>
+    <img src="img/simon-site-page.png" alt="Site reference: Simon full page">
+  </div>
+  <div class="col" data-side="ours">
+    <header><strong>What I made</strong><span class="tag">rel-simulator</span>
+      <button data-pick>Pick this</button></header>
+    <img src="img/simon-ours-page.png" alt="rel-simulator: Simon full page">
+  </div>
+</div>
+
+<h3>Circuit, stopped</h3>
+<div class="pair">
+  <div class="col"><img src="img/simon-site-circuit.png" alt="Site reference: Simon circuit stopped"></div>
+  <div class="col"><img src="img/simon-ours-circuit.png" alt="rel-simulator: Simon circuit stopped"></div>
+</div>
+
+<h3>Circuit, running (after pressing ▶)</h3>
+<div class="pair">
+  <div class="col"><img src="img/simon-site-running.png" alt="Site reference: Simon circuit running"></div>
+  <div class="col"><img src="img/simon-ours-running.png" alt="rel-simulator: Simon circuit running"></div>
+</div>
+
+<h3>Differences</h3>
+<table>
+  <tr><th></th><th>Directly from site</th><th>What I made</th></tr>
+  <tr><td>Wiring</td><td>Neat. Wires go around the parts and rarely cross. Long runs go under the Uno.</td>
+      <td>Now the same: it uses the original <code>diagram.json</code> from your Wokwi zip, so every wire follows the same route. Some wire ends land a few pixels apart because my 74HC595 drawing has its pins in slightly different places.</td></tr>
+  <tr><td>Layout</td><td>More spread out. There is a clear gap between the digits and the shift registers.</td>
+      <td>Same positions (from the original <code>diagram.json</code>).</td></tr>
+  <tr><td>Part artwork</td><td>Same open-source parts (Uno, LEDs, buttons, buzzer, 7-segment). Flat 74HC595 drawn without pin legs.</td>
+      <td>Same open-source parts. The 74HC595 is drawn as a DIP-16 with visible pin legs.</td></tr>
+  <tr><td>Top bar</td><td>Header with the logo, the file name and a light/dark toggle (☀).</td>
+      <td>No header. Project drop-down at the right of the tab bar. Extra <i>Library Manager</i> tab.</td></tr>
+  <tr><td>Canvas buttons</td><td>▶ run, − zoom out, + zoom in, ⤢ fit</td>
+      <td>▶ run, + add part, ⋮ menu (serial monitor, mute, fit, restart). Timer and speed at the top right.</td></tr>
+  <tr><td>Code editor</td><td>Read-only, highlighted code view</td>
+      <td>Editable CodeMirror editor (search, undo, edits saved)</td></tr>
+  <tr><td>How it runs</td><td>A JavaScript copy of the sketch's behaviour (its README says "JavaScript adaptation"). Opens offline as a single file. Editing the .ino doesn't change what the page does.</td>
+      <td>Compiles the real .ino with arduino-cli and runs the firmware on an emulated AVR chip (avr8js). Code edits take effect. Needs the local server (<code>npm start</code>).</td></tr>
+  <tr><td>Circuit editing</td><td>None (view and zoom only)</td>
+      <td>Drag parts, add parts, draw wires, rotate and delete</td></tr>
+</table>
+<p>
+  Open live: <a href="../../../reference/directly%20from%20site%20codex/Simon%20says.html">Simon says.html (site)</a> ·
+  <a href="http://127.0.0.1:5175/#simon-with-score">rel-simulator (needs <code>npm start</code>)</a>
+</p>
+
+<!-- ================= SERVO ================= -->
+<h2>2. 32 Servos Dancing (ServoOverdone)</h2>
+
+<h3>Whole page</h3>
+<div class="pair" data-project="servo">
+  <div class="col" data-side="site">
+    <header><strong>Directly from site</strong><span class="tag">ServoOverdone.html</span>
+      <button data-pick>Pick this</button></header>
+    <img src="img/servo-site-page.png" alt="Site reference: ServoOverdone full page">
+  </div>
+  <div class="col" data-side="ours">
+    <header><strong>What I made</strong><span class="tag">rel-simulator</span>
+      <button data-pick>Pick this</button></header>
+    <img src="img/servo-ours-page.png" alt="rel-simulator: ServoOverdone full page">
+  </div>
+</div>
+
+<h3>Circuit, running</h3>
+<div class="pair">
+  <div class="col"><img src="img/servo-site-running.png" alt="Site reference: 32 servos running"></div>
+  <div class="col"><img src="img/servo-ours-running.png" alt="rel-simulator: 32 servos running (random angles)"></div>
+</div>
+
+<h3>Compass (sequence 4), my build</h3>
+<div class="pair">
+  <div class="col"><div class="missing">Not captured for the reference</div></div>
+  <div class="col"><img src="../screenshots/servo-overdone.png" alt="rel-simulator: compass needle pointing up"></div>
+</div>
+
+<h3>Notes</h3>
+<table>
+  <tr><th></th><th>Directly from site</th><th>What I made</th></tr>
+  <tr><td>Circuit</td><td>Mega in the middle and 32 servos in a ring. Its README says the circuit is generated from the sketch's <code>GenerateDiagram</code> function.</td>
+      <td>Same layout: uses the original <code>diagram.json</code> from your Wokwi zip.</td></tr>
+  <tr><td>Wiring</td><td>Green signal wires cross the board in straight lines. Red/black power wires link the servos around the ring.</td>
+      <td>Same idea: each wire leaves along its pin, then takes one horizontal and one vertical leg. Looks very close.</td></tr>
+  <tr><td>How it runs</td><td>A JavaScript copy of the four motion sequences (random, sweep, wave, compass)</td>
+      <td>The real sketch, compiled for the ATmega2560 and run on an emulated Mega (new chip model: timers 0–5, ports A–L, Mega interrupt vectors). The Servo library's own timer interrupts make the pulses. Runs at 100% speed in Edge.</td></tr>
+  <tr><td>Checked by</td><td>—</td>
+      <td>Unit test plays all four sequences (random, sweep together, wave, exact compass angles). Browser check sees the sweep and the compass on screen.</td></tr>
+</table>
+<p>Open live: <a href="../../../reference/directly%20from%20site%20codex/ServoOverdone.html">ServoOverdone.html (site)</a></p>
+
+<h2>3. Projects from the Wokwi zips (no site page to compare yet)</h2>
+<p class="lead">These run the original sketch and the original <code>diagram.json</code> from your <code>WS3-DragOn-Simulator/reference/Wokwi/</code> zips, wire routes included.</p>
+<div class="pair">
+  <div class="col"><header><strong>Mini Piano</strong></header><img src="../screenshots/mini-piano.png" alt="Mini Piano"></div>
+  <div class="col"><header><strong>Pong</strong></header><img src="../screenshots/pong.png" alt="Pong"></div>
+</div>
+<div class="pair" style="margin-top:20px">
+  <div class="col"><header><strong>Dino Game</strong></header><img src="../screenshots/dino.png" alt="Dino Game"></div>
+  <div class="col"><header><strong>32x32 LED Matrix Tunnel</strong></header><img src="../screenshots/matrix-tunnel.png" alt="LED Matrix Tunnel"></div>
+</div>
+<p class="lead" style="margin-top:20px">Calculator, Breakout &amp; Icon editor uses the original <code>diagram.json</code>, but its sketch is a port: the Left Coast
+library versions it was built with are no longer published, so it runs on the current ones (details in
+<code>projects/calculator-breakout/README.md</code>). Click the screen to tap.</p>
+<div class="pair">
+  <div class="col"><header><strong>Calculator, Breakout &amp; Icon editor: home screen</strong></header><img src="../screenshots/calculator-home.png" alt="lilOS home screen with three app icons"></div>
+  <div class="col"><header><strong>…after tapping the calculator icon</strong></header><img src="../screenshots/calculator-app.png" alt="RPN calculator app"></div>
+</div>
+
+<h2>Your choice</h2>
+<div id="verdict">Nothing picked yet.</div>
+
+<dialog id="zoom"><img alt=""></dialog>
+
+<script>
+  const KEY = 'rel-compare-choice';
+  const choice = JSON.parse(localStorage.getItem(KEY) || '{}');
+  const names = { simon: 'Simon', servo: '32 Servos' };
+  const sides = { site: 'directly from site', ours: 'what I made' };
+
+  function render() {
+    document.querySelectorAll('.pair[data-project]').forEach((pair) => {
+      const p = pair.dataset.project;
+      pair.querySelectorAll('.col').forEach((col) => {
+        const on = choice[p] === col.dataset.side;
+        col.classList.toggle('chosen', on);
+        col.querySelector('[data-pick]').setAttribute('aria-pressed', on);
+      });
+    });
+    const picked = Object.entries(choice).map(([p, s]) => `${names[p]}: ${sides[s]}`);
+    document.getElementById('verdict').textContent = picked.length ? 'Picked: ' + picked.join(' · ') : 'Nothing picked yet.';
+  }
+
+  document.querySelectorAll('[data-pick]').forEach((btn) => btn.addEventListener('click', () => {
+    const col = btn.closest('.col');
+    const p = col.closest('.pair').dataset.project;
+    choice[p] = choice[p] === col.dataset.side ? undefined : col.dataset.side;
+    if (!choice[p]) delete choice[p];
+    localStorage.setItem(KEY, JSON.stringify(choice));
+    render();
+  }));
+
+  const zoom = document.getElementById('zoom');
+  document.querySelectorAll('.col img').forEach((img) => img.addEventListener('click', () => {
+    zoom.querySelector('img').src = img.src;
+    zoom.showModal();
+  }));
+  zoom.addEventListener('click', () => zoom.close());
+
+  render();
+</script>
+</body>
+</html>

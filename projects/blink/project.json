@@ -1,0 +1,11 @@
+{
+  "name": "Blink",
+  "order": 99,
+  "description": "An LED on pin 13 with serial output.",
+  "author": "REL Simulator",
+  "license": "UNLICENSED",
+  "board": "uno",
+  "main": "blink.ino",
+  "libraries": [],
+  "controls": "Edit the sketch or diagram.json and press Run."
+}
