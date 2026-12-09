@@ -22,6 +22,7 @@
     "Breakout_and_Icon_editor.ino: renamed from \"Breakout & Icon editor.ino\" (spaces and & are not allowed in sketch file names here).",
     "libraries/LCP_iconEdit/iconEdit.cpp: file filter rewritten for the current documentPanel API; getLocalFilePath() implemented as the author's own note in the file says it should be.",
     "libraries/LC_lilOS/library.properties: dot_a_linkage removed (link order).",
+    "libraries/LC_twoDMath/src/twoDMath.h: #include <Arduino.h> instead of <arduino.h> (Linux file names are case-sensitive).",
     "diagram.json: original from the Wokwi project zip, unchanged."
   ]
 }

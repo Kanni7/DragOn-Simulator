@@ -22,10 +22,15 @@ COPY --chown=node:node projects ./projects
 COPY --chown=node:node web/catalog.mjs ./web/catalog.mjs
 COPY --chown=node:node scripts/setup-arduino.mjs scripts/warm-compiler.mjs ./scripts/
 
-# Arduino AVR core 1.8.8 and the libraries of the examples and sandbox parts,
-# then one compile of each example and an empty sketch per board, so the first
+# Arduino AVR core 1.8.8 and the libraries of the examples and sandbox parts.
+# Linux file names are case-sensitive: <arduino.h> (a common typo that works on
+# Windows and macOS) is made to work here too.
+RUN node scripts/setup-arduino.mjs \
+ && ln -s Arduino.h /home/node/.arduino15/packages/arduino/hardware/avr/1.8.8/cores/arduino/arduino.h
+
+# One compile of each example and an empty sketch per board, so the first
 # compiles after a deploy are fast.
-RUN node scripts/setup-arduino.mjs && node scripts/warm-compiler.mjs
+RUN node scripts/warm-compiler.mjs
 
 ENV PORT=10000
 EXPOSE 10000

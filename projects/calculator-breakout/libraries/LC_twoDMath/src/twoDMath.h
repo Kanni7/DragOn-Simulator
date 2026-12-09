@@ -1,7 +1,7 @@
 #ifndef twoDMath_h
 #define twoDMath_h
 
-#include <arduino.h>
+#include <Arduino.h>   // port: was <arduino.h>, which only works on case-insensitive file systems
 
 
 class twoDPt;
