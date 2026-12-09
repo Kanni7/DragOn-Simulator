@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   select: $('project-select'), status: $('status'),
   left: $('left'), divider: $('divider'), fileTabs: $('file-tabs'), fileMenuButton: $('file-menu-button'), fileMenu: $('file-menu'),
-  editor: $('editor'), libraries: $('libraries'),
+  editor: $('editor'), libraries: $('libraries'), blocks: $('blocks'),
   simView: $('sim-view'), description: $('description'),
   canvas: $('canvas'), world: $('world'), parts: $('parts'), wires: $('wires'), pins: $('pins'),
   run: $('run'), add: $('add'), more: $('more'), addMenu: $('add-menu'), moreMenu: $('more-menu'),
@@ -35,6 +35,8 @@ const ui = {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DIAGRAM_FILE = 'diagram.json';
 const LIBRARIES_TAB = '@libraries';
+const BLOCKS_TAB = '@blocks';          // the drag-and-drop editor of a blocks project
+const BLOCKS_FILE = 'blocks.json';     // its blocks; the sketch is made from them
 const SOURCE_FILE = /\.(ino|h|hpp|c|cpp)$/;
 const BOARD_NAMES = { uno: 'Arduino Uno', nano: 'Arduino Nano', mega: 'Arduino Mega 2560' };
 const editsKey = (slug) => `rel-simulator:edits:${slug}`;
@@ -62,6 +64,8 @@ let compiling = false;
 let selection = null;    // { kind: 'part', id } | { kind: 'wire', index }
 let wiringFrom = null;   // endpoint "part:pin" while drawing a wire
 const view = { x: 0, y: 0, scale: 1, auto: true };
+let blocksModule = null;   // web/blocks-editor.mjs (Blockly), loaded on first use
+let blocksEditor = null;
 
 // ---------------------------------------------------------------- status
 
@@ -102,13 +106,52 @@ const editor = new CodeEditor(ui.editor, {
   },
 });
 
+// ---- blocks projects: blocks.json -> sketch, shown in the Blocks tab
+
+const usesBlocks = () => project?.kind === 'mine' && project.meta.editor === 'blocks';
+
+async function loadBlocksModule() {
+  blocksModule ??= await import('./blocks-editor.mjs');
+  return blocksModule;
+}
+
+async function ensureBlocksEditor() {
+  const mod = await loadBlocksModule();
+  blocksEditor ??= new mod.BlocksEditor(ui.blocks, {
+    onChange: (blocksText, code) => {
+      if (!usesBlocks()) return;
+      const main = project.meta.main;
+      if (project.files[BLOCKS_FILE] === blocksText && project.files[main] === code) return;
+      project.files[BLOCKS_FILE] = blocksText;
+      project.files[main] = code;
+      editor.setText(main, code);
+      updateEdited();
+    },
+    onLaunch: () => toggleRun(),
+    onTerminal: () => {
+      if (ui.monitor.hidden || ui.monitor.classList.contains('error')) showMonitor('serial');
+      else hideMonitor();
+    },
+    onSave: () => saveNow({ announce: true }).catch(showError),
+  });
+  return blocksEditor;
+}
+
 function fileOrder(files, main) {
   const rank = (n) => (n === main ? 0 : n === 'README.md' ? 1 : n === DIAGRAM_FILE ? 3 : 2);
   return Object.keys(files).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
 // The main sketch and diagram.json stay; other files of the user's own project can be removed.
-const canDeleteFile = (name) => project.kind === 'mine' && name !== project.meta.main && name !== DIAGRAM_FILE;
+const canDeleteFile = (name) => project.kind === 'mine' && name !== project.meta.main && name !== DIAGRAM_FILE && name !== BLOCKS_FILE;
+
+// Tabs: blocks.json is never shown; in a blocks project the sketch is in the Code Panel instead.
+function tabNames() {
+  const files = fileOrder(project.files, project.meta.main)
+    .filter((n) => n !== BLOCKS_FILE && !(usesBlocks() && n === project.meta.main));
+  return [...(usesBlocks() ? [BLOCKS_TAB] : []), ...files, LIBRARIES_TAB];
+}
+const tabLabel = (name) => (name === LIBRARIES_TAB ? 'Library Manager' : name === BLOCKS_TAB ? 'Blocks' : name);
 
 function menuButton(text, data) {
   const b = Object.assign(document.createElement('button'), { textContent: text });
@@ -118,13 +161,13 @@ function menuButton(text, data) {
 }
 
 function renderFileTabs() {
-  const names = [...fileOrder(project.files, project.meta.main), LIBRARIES_TAB];
+  const names = tabNames();
   ui.fileTabs.replaceChildren(...names.map((name) => {
-    const tab = Object.assign(document.createElement('button'), { className: 'tab' });
+    const tab = Object.assign(document.createElement('button'), { className: `tab${name === BLOCKS_TAB ? ' blocks-tab' : ''}` });
     tab.dataset.file = name;
     tab.setAttribute('role', 'tab');
-    tab.append(Object.assign(document.createElement('span'), { className: 'tab-name', textContent: name === LIBRARIES_TAB ? 'Library Manager' : name }));
-    if (name !== LIBRARIES_TAB && canDeleteFile(name)) {
+    tab.append(Object.assign(document.createElement('span'), { className: 'tab-name', textContent: tabLabel(name) }));
+    if (name !== LIBRARIES_TAB && name !== BLOCKS_TAB && canDeleteFile(name)) {
       const close = Object.assign(document.createElement('span'), { className: 'tab-close', textContent: '×', title: `Delete ${name}` });
       close.addEventListener('click', (e) => { e.stopPropagation(); deleteFile(name).catch(showError); });
       tab.append(close);
@@ -133,10 +176,12 @@ function renderFileTabs() {
     return tab;
   }));
   // The ▾ menu lists every file too (the tab strip can be wider than the pane), then the project actions.
-  const items = names.map((name) => menuButton(name === LIBRARIES_TAB ? 'Library Manager' : name, { file: name }));
+  const items = names.map((name) => menuButton(tabLabel(name), { file: name }));
   const sep = () => Object.assign(document.createElement('div'), { className: 'menu-sep' });
+  const switchEditor = usesBlocks() ? [menuButton('Convert to text code…', { action: 'to-code' })]
+    : project.kind === 'mine' && BLOCKS_FILE in project.files ? [menuButton('Switch back to blocks…', { action: 'to-blocks' })] : [];
   const actions = project.kind === 'mine'
-    ? [menuButton('New file…', { action: 'new-file' }), menuButton('Rename project…', { action: 'rename-project' }),
+    ? [...switchEditor, menuButton('New file…', { action: 'new-file' }), menuButton('Rename project…', { action: 'rename-project' }),
       menuButton('Duplicate project', { action: 'save-copy' }), menuButton('Delete project…', { action: 'delete-project' })]
     : [menuButton('Save a copy to My projects', { action: 'save-copy' }), menuButton('Reset all files to the original', { action: 'reset-files' })];
   ui.fileMenu.replaceChildren(...items, sep(), menuButton('New project…', { action: 'new-project' }), ...actions);
@@ -150,12 +195,17 @@ ui.fileTabs.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 function showFile(name) {
-  if (name !== LIBRARIES_TAB && !(name in project.files)) name = project.meta.main;
+  const home = usesBlocks() ? BLOCKS_TAB : project.meta.main;
+  if (name === BLOCKS_TAB ? !usesBlocks() : name !== LIBRARIES_TAB && !tabNames().includes(name)) name = home;
   project.active = name;
   const libraries = name === LIBRARIES_TAB;
-  ui.editor.hidden = libraries;
+  const blocks = name === BLOCKS_TAB;
+  ui.editor.hidden = libraries || blocks;
   ui.libraries.hidden = !libraries;
+  ui.blocks.hidden = !blocks;
+  applySplit();
   if (libraries) renderLibraries();
+  else if (blocks) blocksEditor?.shown();
   else editor.show(name);
   for (const tab of ui.fileTabs.children) {
     const active = tab.dataset.file === name;
@@ -181,7 +231,7 @@ function updateEdited() {
     const name = tab.dataset.file;
     if (name === LIBRARIES_TAB) continue;
     const hasDot = !!tab.querySelector('.dot');
-    const edited = isFileEdited(name);
+    const edited = name === BLOCKS_TAB ? isFileEdited(BLOCKS_FILE) || isFileEdited(project.meta.main) : isFileEdited(name);
     if (edited && !hasDot) tab.querySelector('.tab-name').after(Object.assign(document.createElement('span'), { className: 'dot', title: project.kind === 'mine' ? 'Not saved yet' : 'Edited' }));
     if (!edited && hasDot) tab.querySelector('.dot').remove();
   }
@@ -393,6 +443,13 @@ async function openProject(kind, slug, { force = false } = {}) {
   const original = { ...data.files, [DIAGRAM_FILE]: data.diagram };
   const files = kind === 'example' ? loadEdits(slug, original) ?? { ...original } : { ...original };
   project = { kind, slug, key, meta: data.meta, original, files, active: data.meta.main };
+  if (usesBlocks()) {
+    const blocks = await ensureBlocksEditor();
+    if (token !== loadToken) return;
+    project.active = BLOCKS_TAB;
+    editor.load(project.files);
+    blocks.load(project.files[BLOCKS_FILE], project.meta.board);
+  }
   if (location.hash.slice(1) !== key) history.replaceState(null, '', `#${key}`);
   ui.select.value = key;
   document.title = `${data.meta.name} · REL Simulator`;
@@ -407,7 +464,8 @@ async function openProject(kind, slug, { force = false } = {}) {
   view.auto = true;
   await applyDiagram();
   if (token !== loadToken) return;
-  setStatus(kind === 'mine' ? 'Ready: add parts with ＋, wire them, write code, press ▶' : 'Ready: press ▶ to start');
+  setStatus(usesBlocks() ? 'Ready: drag blocks from the categories, add parts with ＋, then press Launch'
+    : kind === 'mine' ? 'Ready: add parts with ＋, wire them, write code, press ▶' : 'Ready: press ▶ to start');
 }
 
 async function refreshMine() {
@@ -434,28 +492,91 @@ async function createAndOpen(body) {
 // ＋ New project: a name and a board; starts with the board and an empty sketch.
 async function newProject() {
   const name = el('input', { className: 'field', value: `My project ${mine.length + 1}`, maxLength: 80 });
-  const boards = el('div', { className: 'board-choice' }, ...Object.entries(BOARD_NAMES).map(([key, label], i) => {
-    const input = el('input', { type: 'radio', name: 'board', value: key, checked: i === 0 });
+  const radios = (group, options) => el('div', { className: 'board-choice' }, ...options.map(([key, label], i) => {
+    const input = el('input', { type: 'radio', name: group, value: key, checked: i === 0 });
     return el('label', {}, input, el('span', { textContent: label }));
   }));
+  const boards = radios('board', Object.entries(BOARD_NAMES));
+  const editors = radios('editor', [['blocks', 'Blocks (drag and drop)'], ['code', 'Code (Arduino C++)']]);
+  const hint = el('p', { className: 'muted' });
+  const updateHint = () => {
+    hint.textContent = editors.querySelector('input:checked').value === 'blocks'
+      ? 'You get the board and a "when Arduino starts / repeat forever" block that blinks pin 13. Drag blocks from the categories, add parts with ＋, then press Launch.'
+      : 'You get an empty sketch and the board. Add parts with ＋, click two pins to wire them, then press ▶.';
+  };
+  editors.addEventListener('change', updateHint);
+  updateHint();
   const ok = await openDialog({
     title: 'New project',
-    body: [el('label', { className: 'field-label', textContent: 'Name' }), name, el('div', { className: 'field-label', textContent: 'Board' }), boards,
-      el('p', { className: 'muted', textContent: 'You get an empty sketch and the board. Add parts with ＋, click two pins to wire them, then press ▶.' })],
+    body: [el('label', { className: 'field-label', textContent: 'Name' }), name, el('div', { className: 'field-label', textContent: 'Program with' }), editors,
+      el('div', { className: 'field-label', textContent: 'Board' }), boards, hint],
     ok: 'Create',
     focus: name,
   });
   if (!ok) return;
   const board = boards.querySelector('input:checked')?.value ?? 'uno';
-  const diagram = newDiagram(board);
-  await createAndOpen({ name: name.value, board, files: { 'sketch.ino': newSketch(), [DIAGRAM_FILE]: formatDiagram(diagram) } });
+  const choice = editors.querySelector('input:checked')?.value ?? 'blocks';
+  const files = { [DIAGRAM_FILE]: formatDiagram(newDiagram(board)) };
+  if (choice === 'blocks') {
+    const mod = await loadBlocksModule();
+    const state = mod.starterBlocks();
+    Object.assign(files, { 'sketch.ino': mod.codeFor(state), [BLOCKS_FILE]: mod.stateText(state) });
+  } else {
+    files['sketch.ino'] = newSketch();
+  }
+  await createAndOpen({ name: name.value, board, editor: choice, files });
+}
+
+// Blocks -> text: keep the code made from the blocks and edit it by hand from now on.
+async function convertToCode() {
+  const ok = await openDialog({
+    title: 'Convert to text code?',
+    body: [el('p', { textContent: 'You keep the Arduino code made from your blocks and write the code yourself from now on.' }),
+      el('p', { className: 'muted', textContent: 'The blocks stay saved in blocks.json: ▾ → "Switch back to blocks" returns to them, but that replaces the code with the blocks\' code again.' })],
+    ok: 'Convert',
+  });
+  if (!ok) return;
+  blocksEditor?.flush();
+  await setEditor('code');
+  showFile(project.meta.main);
+  setStatus('Converted: the code is yours to edit now', 'ok');
+}
+
+async function switchToBlocks() {
+  const ok = await openDialog({
+    title: 'Switch back to blocks?',
+    body: [el('p', { textContent: 'The sketch is made from the saved blocks again. Changes you made to the code since converting are replaced.' })],
+    ok: 'Switch to blocks', danger: true,
+  });
+  if (!ok) return;
+  const blocks = await ensureBlocksEditor();
+  project.meta.editor = 'blocks';
+  blocks.load(project.files[BLOCKS_FILE], boardKey());
+  await setEditor('blocks');
+  showFile(BLOCKS_TAB);
+  setStatus('Back to blocks', 'ok');
+}
+
+async function setEditor(choice) {
+  clearTimeout(saveTimer);
+  await savePromise?.catch(() => {});
+  await postJson(`/api/my-projects/${project.slug}`, { files: project.files, board: boardKey(), editor: choice }, 'PUT');
+  project.meta.editor = choice;
+  project.original = { ...project.files };
+  editor.load(project.files);
+  renderFileTabs();
+  renderDescription();
+  await refreshMine();
 }
 
 async function saveCopy() {
-  const sources = Object.fromEntries(Object.entries(project.files).filter(([n]) => SOURCE_FILE.test(n) || n === 'README.md' || n === DIAGRAM_FILE));
+  blocksEditor?.flush();
+  const sources = Object.fromEntries(Object.entries(project.files).filter(([n]) => SOURCE_FILE.test(n) || n === 'README.md' || n === DIAGRAM_FILE || n === BLOCKS_FILE));
   const from = project;
   const name = from.kind === 'mine' ? `${from.meta.name} (copy)` : from.meta.name;
-  await createAndOpen({ name, board: boardKey(), files: sources, from: from.kind === 'example' ? from.slug : undefined });
+  await createAndOpen({
+    name, board: boardKey(), files: sources, editor: from.meta.editor === 'blocks' ? 'blocks' : 'code', from: from.kind === 'example' ? from.slug : undefined,
+  });
   const missing = from.meta.localLibraries || from.meta.sdcard ? ' (the example\'s own libraries/ and SD card files are not copied)' : '';
   setStatus(`Saved as your own project: my-projects/${project.slug}${missing}`, 'ok');
 }
@@ -553,10 +674,20 @@ function renderDescription() {
     const facts = el('dl', { className: 'facts' });
     const fact = (label, value) => facts.append(el('dt', { textContent: label }), el('dd', {}, value));
     fact('Board', BOARD_NAMES[boardKey()] ?? meta.board);
+    fact('Programmed with', usesBlocks() ? 'Blocks (the code is made from blocks.json)' : 'Code (Arduino C++)');
     fact('Saved in', `my-projects/${project.slug}/ (on this computer, saved automatically)`);
     if (meta.copiedFrom) fact('Started from', projects.find((p) => p.slug === meta.copiedFrom)?.name ?? meta.copiedFrom);
     if (meta.created) fact('Created', new Date(meta.created).toLocaleString());
     nodes.push(facts);
+    if (usesBlocks()) {
+      nodes.push(el('h2', { textContent: 'How to program with blocks' }));
+      nodes.push(el('ul', {},
+        el('li', { textContent: 'Click a category on the left (Arduino, Pins, Control…) and drag a block into "when Arduino starts" (runs once) or "repeat forever" (runs again and again).' }),
+        el('li', { textContent: 'Blocks snap together top to bottom; round and pointed blocks fit into the holes of other blocks. Drag a block back to the categories to delete it.' }),
+        el('li', { textContent: 'The Code Panel on the right shows the Arduino code made from your blocks. ▾ → "Convert to text code" lets you continue in C++.' }),
+        el('li', { textContent: 'Press Launch (Ctrl+Enter) to compile and run. Terminal shows what "print" blocks write.' }),
+        el('li', { textContent: 'Pin blocks set the pin up by themselves: a button goes between its pin and GND, an LED from its pin (long leg) to GND.' })));
+    }
     nodes.push(el('h2', { textContent: 'How to build a circuit' }));
     nodes.push(el('ul', {},
       el('li', { textContent: '＋ opens the parts list: click a part (or drag it onto the canvas). Adding a board replaces the current one.' }),
@@ -644,6 +775,8 @@ ui.fileMenu.addEventListener('click', async (e) => {
     else if (action === 'new-file') await newFile();
     else if (action === 'rename-project') await renameProject();
     else if (action === 'delete-project') await deleteProject();
+    else if (action === 'to-code') await convertToCode();
+    else if (action === 'to-blocks') await switchToBlocks();
   } catch (err) {
     showError(err);
   }
@@ -739,9 +872,16 @@ ui.moreMenu.addEventListener('click', (e) => {
 
 // ---------------------------------------------------------------- pane divider
 
+// Code and blocks each keep their own split: blocks start with a wider left pane.
+const splitKey = () => (project?.active === BLOCKS_TAB ? 'rel-simulator:split-blocks' : 'rel-simulator:split');
+function applySplit() {
+  const saved = Number(localStorage.getItem(splitKey()));
+  const fraction = saved > 0.15 && saved < 0.85 ? saved : project?.active === BLOCKS_TAB ? 0.6 : 0;
+  ui.left.style.width = fraction ? `${fraction * 100}%` : '';
+}
+
 {
-  const saved = Number(localStorage.getItem('rel-simulator:split'));
-  if (saved > 0.15 && saved < 0.85) ui.left.style.width = `${saved * 100}%`;
+  applySplit();
   ui.divider.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     ui.divider.classList.add('dragging');
@@ -753,7 +893,7 @@ ui.moreMenu.addEventListener('click', (e) => {
     const up = () => {
       ui.divider.classList.remove('dragging');
       window.removeEventListener('pointermove', move);
-      localStorage.setItem('rel-simulator:split', String(ui.left.offsetWidth / total));
+      localStorage.setItem(splitKey(), String(ui.left.offsetWidth / total));
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
@@ -789,6 +929,7 @@ async function applyDiagram() {
     return;
   }
   renderWarnings(diagramWarnings());
+  if (usesBlocks()) blocksEditor?.setBoard(boardKey());
   await renderCircuit();
 }
 
@@ -1610,6 +1751,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); toggleRun(); return; }
   if (e.key === 'Escape') { closeMenus(); if (wiringFrom) cancelWire(); else select(null); return; }
   if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.('#blocks, .blocklyWidgetDiv, .blocklyDropDownDiv') && !sim) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && selection && !sim) { e.preventDefault(); deleteSelection(); return; }
   if (e.key.toLowerCase() === 'r' && selection?.kind === 'part' && !sim) { e.preventDefault(); rotateSelection(); return; }
   if (!sim) return;
@@ -1945,6 +2087,7 @@ ui.serialInput.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------- run / stop
 
 function setRunButton(state) {
+  blocksEditor?.setRunning(state);
   ui.run.classList.toggle('busy', state === 'busy');
   ui.run.classList.toggle('running', state === 'running');
   // Wires can't be edited during a run; let clicks reach parts under them (a wire may cross a button).
@@ -1981,6 +2124,7 @@ function toggleRun() {
 async function run() {
   if (!project || compiling) return;
   stopSimulation();
+  if (usesBlocks()) blocksEditor?.flush();   // the latest blocks, not the ones from a moment ago
   cancelWire();
   select(null);
   closeMenus();

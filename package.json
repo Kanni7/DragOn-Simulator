@@ -24,6 +24,7 @@
     "@lezer/highlight": "^1.2.5",
     "@wokwi/elements": "^1.9.2",
     "avr8js": "^0.21.1",
+    "blockly": "^13.5.1",
     "codemirror": "^6.0.2"
   },
   "devDependencies": {

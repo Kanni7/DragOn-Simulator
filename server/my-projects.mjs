@@ -1,5 +1,6 @@
 // The user's own sandbox projects, stored on disk in my-projects/<slug>/:
-// project.json (name, board, main file), the sketch files and diagram.json.
+// project.json (name, board, main file, editor), the sketch files and diagram.json;
+// a blocks project also has blocks.json (the blocks), from which its sketch is made.
 // Deleted projects are moved to my-projects/.trash/, never erased.
 
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -11,8 +12,9 @@ export const myProjectsDir = process.env.REL_MY_PROJECTS
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(ino|h|hpp|c|cpp)$/;
-const EXTRA_FILES = new Set(['README.md', 'diagram.json']);
+const EXTRA_FILES = new Set(['README.md', 'diagram.json', 'blocks.json']);
 const BOARDS = new Set(['uno', 'nano', 'mega']);
+const EDITORS = new Set(['code', 'blocks']);   // write C++, or drag blocks
 const MAX_FILES = 40;
 const MAX_BYTES = 1_000_000;
 
@@ -67,7 +69,7 @@ export async function listMyProjects() {
   for (const entry of await readdir(myProjectsDir, { withFileTypes: true })) {
     if (!entry.isDirectory() || !SLUG.test(entry.name)) continue;
     const meta = await readMeta(entry.name);
-    if (meta) out.push({ slug: entry.name, name: meta.name, board: meta.board, updated: meta.updated });
+    if (meta) out.push({ slug: entry.name, name: meta.name, board: meta.board, editor: meta.editor ?? 'code', updated: meta.updated });
   }
   return out.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
 }
@@ -96,10 +98,11 @@ async function writeProject(slug, meta, files) {
   await writeFile(join(dir, 'project.json'), `${JSON.stringify(meta, null, 2)}\n`);
 }
 
-// body: { name, board, files } -> { slug }
-export async function createMyProject({ name, board, files, from } = {}) {
+// body: { name, board, files, editor? } -> { slug }
+export async function createMyProject({ name, board, files, from, editor = 'code' } = {}) {
   const cleanTitle = cleanName(name);
   if (!BOARDS.has(board)) throw new Error(`Unknown board "${board}".`);
+  if (!EDITORS.has(editor)) throw new Error(`Unknown editor "${editor}".`);
   const checked = cleanFiles(files);
   await mkdir(myProjectsDir, { recursive: true });
   const base = slugify(cleanTitle);
@@ -110,6 +113,7 @@ export async function createMyProject({ name, board, files, from } = {}) {
     name: cleanTitle,
     board,
     main: Object.keys(checked).find((n) => n.endsWith('.ino')),
+    editor,
     created: now,
     updated: now,
     ...(typeof from === 'string' && from ? { copiedFrom: from.slice(0, 80) } : {}),
@@ -118,8 +122,8 @@ export async function createMyProject({ name, board, files, from } = {}) {
   return { slug };
 }
 
-// body: { files, name?, board? } -> { updated }
-export async function saveMyProject(slug, { files, name, board } = {}) {
+// body: { files, name?, board?, editor? } -> { updated }
+export async function saveMyProject(slug, { files, name, board, editor } = {}) {
   if (!isMySlug(slug)) throw new Error('No such project.');
   const meta = await readMeta(slug);
   if (!meta) throw new Error('No such project.');
@@ -129,10 +133,14 @@ export async function saveMyProject(slug, { files, name, board } = {}) {
     if (!BOARDS.has(board)) throw new Error(`Unknown board "${board}".`);
     meta.board = board;
   }
+  if (editor !== undefined) {
+    if (!EDITORS.has(editor)) throw new Error(`Unknown editor "${editor}".`);
+    meta.editor = editor;
+  }
   meta.main = Object.keys(checked).find((n) => n.endsWith('.ino'));
   meta.updated = new Date().toISOString();
   await writeProject(slug, meta, checked);
-  return { updated: meta.updated, name: meta.name, board: meta.board };
+  return { updated: meta.updated, name: meta.name, board: meta.board, editor: meta.editor ?? 'code' };
 }
 
 export async function deleteMyProject(slug) {

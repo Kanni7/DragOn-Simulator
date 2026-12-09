@@ -101,6 +101,7 @@ await check('New project: dialog with name and board, opens an empty Uno project
   await page.selectOption('#project-select', '@new');
   await until(() => document.getElementById('dialog').open);
   await page.fill('#dialog input.field', 'Sandbox check');
+  await page.click('#dialog .board-choice label:has-text("Code (Arduino C++)")');
   await page.click('#dialog .board-choice label:has-text("Arduino Uno")');
   await page.click('#dialog button.primary');
   await until(() => location.hash.startsWith('#my/') && document.getElementById('status').textContent.startsWith('Ready'));
@@ -263,8 +264,121 @@ await check('Save a copy of an example (Blink) into My projects', async () => {
   return `#my/${copied}; My projects: ${options.join(', ')}`;
 });
 
-await check('Delete both test projects (moved to the trash folder)', async () => {
-  for (const s of [copied, made]) {
+// ---- drag-and-drop blocks
+
+let blocksSlug;
+const codePanel = () => page.evaluate(() => document.querySelector('.code-panel-code .cm-content').cmTile.root.view.state.doc.toString());
+const mainSvg = 'svg.blocklySvg';
+
+await check('Blocks project: Blocks tab with categories, starter blocks and their code in the Code Panel', async () => {
+  await page.selectOption('#project-select', '@new');
+  await until(() => document.getElementById('dialog').open);
+  await page.fill('#dialog input.field', 'Blocks check');
+  await page.click('#dialog .board-choice label:has-text("Blocks (drag and drop)")');
+  await page.click('#dialog button.primary');
+  await until(() => location.hash.startsWith('#my/') && document.getElementById('status').textContent.startsWith('Ready'), undefined, 20000);
+  blocksSlug = await slug();
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('#file-tabs .tab')].map((t) => t.dataset.file));
+  if (tabs.join() !== '@blocks,diagram.json,@libraries') throw new Error(`tabs: ${tabs}`);
+  const categories = await page.locator('.blocklyToolboxCategoryLabel').allTextContents();
+  const code = await codePanel();
+  if (!code.includes('digitalWrite(13, HIGH);')) throw new Error(code);
+  await until(() => !document.querySelector('#file-tabs .dot'));
+  const saved = await project(blocksSlug);
+  if (saved.meta.editor !== 'blocks' || !saved.files['blocks.json'] || saved.files['sketch.ino'] !== code) throw new Error('not saved');
+  return `${categories.length} categories: ${categories.join(', ')}`;
+});
+
+await check('Drag "print" from Terminal into "when Arduino starts" with the mouse; edit a number', async () => {
+  await page.click('.rel-cat-terminal .blocklyToolboxCategory');
+  const source = await page.locator('svg.blocklyFlyout .blocklyDraggable').first().boundingBox();
+  const label = await page.locator(`${mainSvg} text:text-is("when Arduino starts")`).boundingBox();
+  const from = { x: source.x + 14, y: source.y + 14 };
+  const to = { x: label.x + 9 + 14, y: label.y + label.height + 14 + 14 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 20, { steps: 5 });
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.up();
+  await until(() => document.querySelector('.code-panel-code .cm-content').cmTile.root.view.state.doc.toString().includes('Serial.println("Hello!");'));
+  const code = await codePanel();
+  const setup = code.slice(code.indexOf('void setup()'), code.indexOf('void loop()'));
+  if (!setup.includes('Serial.begin(9600);') || !setup.includes('Serial.println("Hello!");')) throw new Error(setup);
+  await page.locator(`${mainSvg} text:text-is("500")`).first().click();
+  await page.waitForSelector('.blocklyHtmlInput');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('200');
+  await page.keyboard.press('Enter');
+  await until(() => document.querySelector('.code-panel-code .cm-content').cmTile.root.view.state.doc.toString().includes('delay(200);'));
+  return 'setup prints Hello!; first wait is now 200 ms';
+});
+
+await check('Zoom in, undo and redo from the bottom bar', async () => {
+  const scale = () => page.evaluate(() => Number(/scale\(([\d.]+)/.exec(document.querySelector('svg.blocklySvg .blocklyBlockCanvas').getAttribute('transform'))[1]));
+  const before = await scale();
+  await page.click('.blocks-bar button[title="Zoom in"]');
+  await until((b) => Number(/scale\(([\d.]+)/.exec(document.querySelector('svg.blocklySvg .blocklyBlockCanvas').getAttribute('transform'))[1]) > b, before);
+  await page.click('.blocks-bar button[title="Undo (Ctrl+Z)"]');
+  await until(() => document.querySelector('.code-panel-code .cm-content').cmTile.root.view.state.doc.toString().includes('delay(500);'));
+  await page.click('.blocks-bar button[title="Redo (Ctrl+Y)"]');
+  await until(() => document.querySelector('.code-panel-code .cm-content').cmTile.root.view.state.doc.toString().includes('delay(200);'));
+  return `scale ${before} → ${await scale()}; undo → delay(500), redo → delay(200)`;
+});
+
+await check('Launch: the blocks run; Terminal shows Hello!; the board\'s L LED blinks', async () => {
+  await page.click('.blocks-launch');
+  await until(() => document.querySelector('.blocks-launch').classList.contains('running'), undefined, 60000);
+  await until(() => document.getElementById('serial').textContent.includes('Hello!'));
+  // Terminal shows and hides the Serial Monitor (it also opens by itself on the first print).
+  const monitorOpen = () => page.evaluate(() => !document.getElementById('monitor').hidden);
+  const wasOpen = await monitorOpen();
+  await page.click('.blocks-terminal');
+  if ((await monitorOpen()) === wasOpen) throw new Error('Terminal did not toggle the monitor');
+  if (!(await monitorOpen())) await page.click('.blocks-terminal');
+  if (!(await monitorOpen())) throw new Error('monitor not shown');
+  const seen = await page.evaluate(() => new Promise((resolve) => {
+    const board = document.querySelector('wokwi-arduino-uno');
+    const values = new Set();
+    const timer = setInterval(() => values.add(!!board.led13), 20);
+    setTimeout(() => { clearInterval(timer); resolve([...values]); }, 1500);
+  }));
+  if (seen.length !== 2) throw new Error(`L LED values seen: ${seen}`);
+  await page.screenshot({ path: join(shots, 'blocks.png') });
+  await page.click('.blocks-launch');
+  await until(() => !document.querySelector('.blocks-launch').classList.contains('running'));
+  return `serial "${(await serial()).trim()}", L LED on and off`;
+});
+
+await check('Blocks are saved: after a reload the same blocks and code come back', async () => {
+  await until(() => !document.querySelector('#file-tabs .dot'));
+  const before = await codePanel();
+  await page.reload();
+  await until(() => document.getElementById('status').textContent.startsWith('Ready'), undefined, 20000);
+  await until(() => document.querySelector('.code-panel-code .cm-content')?.cmTile.root.view.state.doc.toString().includes('Hello!'));
+  const after = await codePanel();
+  if (after !== before) throw new Error('code differs after reload');
+  if (await page.locator('#file-tabs .dot').count()) throw new Error('reload left unsaved changes');
+  return 'identical after reload, nothing to save';
+});
+
+await check('Convert to text code, then switch back to blocks', async () => {
+  await page.click('#file-menu-button');
+  await page.click('#file-menu [data-action="to-code"]');
+  await page.click('#dialog button.primary');
+  await until(() => document.querySelector('#file-tabs .tab.active')?.dataset.file === 'sketch.ino');
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('#file-tabs .tab')].map((t) => t.dataset.file));
+  if (tabs.join() !== 'sketch.ino,diagram.json,@libraries') throw new Error(`tabs: ${tabs}`);
+  if ((await project(blocksSlug)).meta.editor !== 'code') throw new Error('editor not saved as code');
+  await page.click('#file-menu-button');
+  await page.click('#file-menu [data-action="to-blocks"]');
+  await page.click('#dialog button.primary');
+  await until(() => document.querySelector('#file-tabs .tab.active')?.dataset.file === '@blocks');
+  if ((await project(blocksSlug)).meta.editor !== 'blocks') throw new Error('editor not saved as blocks');
+  return 'sketch.ino tab ↔ Blocks tab, saved both ways';
+});
+
+await check('Delete the test projects (moved to the trash folder)', async () => {
+  for (const s of [copied, made, blocksSlug]) {
     await page.selectOption('#project-select', `my/${s}`);
     await until((x) => location.hash === `#my/${x}` && !document.getElementById('status').textContent.startsWith('Loading'), s);
     await page.click('#file-menu-button');
@@ -273,8 +387,8 @@ await check('Delete both test projects (moved to the trash folder)', async () =>
     await until(() => document.getElementById('status').textContent.startsWith('Deleted'));
   }
   const left = await page.evaluate(() => fetch('/api/my-projects').then((r) => r.json()));
-  if (left.some((p) => p.slug === made || p.slug === copied)) throw new Error('still listed');
-  return 'both gone from the list';
+  if (left.some((p) => [made, copied, blocksSlug].includes(p.slug))) throw new Error('still listed');
+  return 'all three gone from the list';
 });
 
 record('no errors in the browser console', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));

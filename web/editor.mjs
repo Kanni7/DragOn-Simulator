@@ -4,7 +4,7 @@
 
 import { EditorView, basicSetup } from 'codemirror';
 import { EditorState, Prec } from '@codemirror/state';
-import { keymap, ViewPlugin, Decoration, MatchDecorator } from '@codemirror/view';
+import { keymap, ViewPlugin, Decoration, MatchDecorator, lineNumbers } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, syntaxHighlighting, syntaxTree, indentUnit } from '@codemirror/language';
 import { cpp } from '@codemirror/lang-cpp';
@@ -144,4 +144,47 @@ export class CodeEditor {
   focus() {
     this.view.focus();
   }
+}
+
+// ---- read-only code preview (the blocks editor's Code Panel): light theme
+
+const lightTheme = EditorView.theme({
+  '&': { color: '#1f1f1f', backgroundColor: '#ffffff', height: '100%', fontSize: '14px' },
+  '.cm-scroller': { fontFamily: MONO, lineHeight: '21px' },
+  '.cm-content': { padding: '6px 0 30vh' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-gutters': { backgroundColor: '#ffffff', color: '#9a9a9a', border: 'none' },
+  '.cm-lineNumbers .cm-gutterElement': { minWidth: '36px', padding: '0 12px 0 6px' },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, .cm-content ::selection': { backgroundColor: '#cfe3ff !important' },
+  '.cm-arduino-object': { color: '#b5371f' },
+  '.cm-arduino-function': { color: '#795e26' },
+  '.cm-arduino-constant': { color: '#0070c1' },
+}, { dark: false });
+
+const lightColors = HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.modifier, t.processingInstruction,
+    t.typeName, t.standard(t.typeName), t.bool, t.null, t.self], color: '#0000ff' },
+  { tag: [t.string, t.special(t.string), t.character], color: '#a31515' },
+  { tag: [t.number, t.integer, t.float], color: '#098658' },
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: '#008000', fontStyle: 'italic' },
+  { tag: [t.function(t.variableName), t.function(t.definition(t.variableName)), t.function(t.propertyName)], color: '#795e26' },
+  { tag: t.propertyName, color: '#001080' },
+]);
+
+export function createCodeView(parent) {
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: '',
+      extensions: [lineNumbers(), EditorState.readOnly.of(true), EditorView.editable.of(false), lightTheme,
+        syntaxHighlighting(lightColors), cpp(), arduinoHighlight, EditorState.tabSize.of(2)],
+    }),
+  });
+  return {
+    setText(text) {
+      const doc = view.state.doc.toString();
+      if (doc !== text) view.dispatch({ changes: { from: 0, to: doc.length, insert: text } });
+    },
+    text: () => view.state.doc.toString(),
+  };
 }

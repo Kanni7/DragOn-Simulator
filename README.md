@@ -13,7 +13,9 @@ example code. No Wokwi site code is used.
 Besides the example projects there is an **open world (sandbox)**: start a
 blank project on an Uno, Nano or Mega, add any of 40+ parts, wire them, write
 your own sketch and run it. Your projects are saved on this computer in
-`my-projects/` (see [Open world](#open-world-your-own-projects)).
+`my-projects/` (see [Open world](#open-world-your-own-projects)). A project can
+also be programmed by **dragging blocks** instead of typing C++: the Arduino code
+is made from the blocks and shown next to them (see [Blocks](#blocks-drag-and-drop-programming)).
 
 ![Simon with score: game over, "--" on the score display, serial monitor open](docs/screenshots/simon-with-score.png)
 
@@ -108,7 +110,8 @@ an edited file's tab shows a dot.
 ![Sandbox: an I2C LCD shows the DHT22's temperature and humidity, a potentiometer sets how many LEDs of a NeoPixel ring light up](docs/screenshots/sandbox.png)
 
 Pick **＋ New project…** in the project drop-down (also in ▾ and ⋮), give it a
-name and choose a board. You get the board and an empty sketch.
+name, choose **Blocks** or **Code** and a board. A code project starts with the
+board and an empty sketch; a blocks project is described in [Blocks](#blocks-drag-and-drop-programming).
 
 - **＋** opens the parts list: search it, click a part (it goes to a free spot)
   or drag it onto the canvas. Adding a board **replaces** the current one; wires
@@ -136,6 +139,53 @@ name and choose a board. You get the board and an empty sketch.
 `my-projects/` is git-ignored: your sketches are not part of the simulator's
 code. Set `REL_MY_PROJECTS` to keep them somewhere else.
 
+## Blocks: drag-and-drop programming
+
+![Blocks editor: categories on the left, a "when Arduino starts / repeat forever" program, the Code Panel with the Arduino code made from it, the Uno running with the Serial Monitor](docs/screenshots/blocks.png)
+
+Choose **Blocks (drag and drop)** in the New project dialog. The left pane then
+has a **Blocks** tab instead of `sketch.ino`:
+
+- **Categories** on the left: click one and drag a block into the workspace.
+  Every program starts from **when Arduino starts** (runs once, `setup()`) and
+  **repeat forever** (`loop()`); a new project already blinks pin 13 (the
+  board's "L" LED). Blocks that aren't attached to it are greyed out and ignored.
+  Drag a block back onto the categories, or press Delete, to remove it.
+- **Code Panel** on the right shows the Arduino C++ made from the blocks, updated
+  as you edit (› hides it, Copy copies it). **Terminal** opens the Serial
+  Monitor: what the "print" blocks write, and a box to type into.
+- The bar at the bottom: **Launch** (compile and run, Ctrl+Enter; Stop while
+  running), zoom in, zoom out, reset zoom, fit all blocks, undo, redo.
+- Parts are added and wired on the circuit as in a code project. Pin drop-downs
+  list the pins of the board in the circuit.
+- The blocks are saved in `blocks.json` next to the `sketch.ino` made from them.
+  ▾ → **Convert to text code…** keeps that sketch and lets you edit it as C++;
+  ▾ → **Switch back to blocks…** returns to the blocks (and replaces the code).
+
+| Category | Blocks |
+|---|---|
+| Arduino | when Arduino starts / repeat forever, wait … milliseconds, wait … seconds, milliseconds since start |
+| Pins | set digital pin to HIGH/LOW, button on pin … is pressed (pin to GND, pull-up), digital pin is HIGH, read analog pin, set PWM pin, set pin as input/pull-up/output |
+| Control | if, if-else (+ else-if via the gear), repeat … times, repeat while/until, count with … from … to … by, wait until, break/continue |
+| Operators | numbers, + − × ÷ ^, comparisons, and/or/not, true/false, random, remainder, round, square root/abs/…, constrain, map |
+| Text | text, join, length |
+| Variables / Functions | Blockly's own: create a variable, set/change/get it; define a function (with inputs, with or without a result) and call it |
+| Terminal | print (on its own line or without a line break), terminal has new input, line typed, number typed |
+| Sound | play … Hz for … ms, start playing, stop, musical notes C4–C6 |
+| Servo | turn servo on pin … to … degrees |
+| LCD | LCD print … at column/row, clear LCD, LCD (I2C) address and size (16×2 / 20×4) |
+| NeoPixel | set LED … to colour, set all LEDs, show, all off, brightness, NeoPixels on pin … with … LEDs, colour swatches, red/green/blue |
+| Sensors | DHT22 temperature/humidity, HC-SR04 distance in cm, read analog pin |
+
+How the code is made (`src/blocks/generator.mjs`): pin blocks add their own
+`pinMode()` to `setup()` (unless a "set pin as" block sets that pin), print
+blocks add `Serial.begin(9600)`, and the Servo, LCD, NeoPixel and DHT blocks add
+their `#include`, object and `begin()` call once. Blockly variables have no type,
+so each one gets the type of what is stored in it: text → `String`, a fraction or
+a division → `float`, true/false → `bool`, other numbers → `long`. Division works
+like a calculator (7 ÷ 2 = 3.5), and `1000 × 60` is computed as a `long` so it
+doesn't overflow the Uno's 16-bit `int`.
+
 ### Parts
 
 | Category | Parts | Simulated as |
@@ -157,7 +207,7 @@ Every module checks its own VCC/GND wiring: an unpowered sensor drives nothing.
 npm test                # compiles every project and plays it headless
 npm start               # in one terminal, then in another:
 npm run check:browser   # drives the real page in headless Microsoft Edge
-npm run check:sandbox   # builds, runs, saves and deletes a sandbox project in the real page
+npm run check:sandbox   # builds, runs, saves and deletes sandbox projects (code and blocks) in the real page
 ```
 
 `check:sandbox` creates and deletes test projects. To keep them out of your own
@@ -166,7 +216,7 @@ folder (see the top of `scripts/sandbox-check.mjs`).
 
 ### Results (9 Dec 2026, Windows 11, Node 24.14, arduino-cli 1.6.0, arduino:avr 1.8.8)
 
-Headless (`npm test`): **39/39 pass**. The table lists the main checks; the projects from the Wokwi zips
+Headless (`npm test`): **44/44 pass**. The table lists the main checks; the projects from the Wokwi zips
 (Mini Piano, LED Matrix Tunnel, Pong, Dino, 32 Servos, Mega) have their own tests in `test/featured.test.mjs`,
 `test/mega.test.mjs` and `test/projects.test.mjs`.
 
@@ -180,15 +230,23 @@ Headless (`npm test`): **39/39 pass**. The table lists the main checks; the proj
 | Calculator, Breakout & Icon editor | Every SD-card file reads back byte-for-byte from the FAT16 image; lilOS boots to the home screen with its three icons loaded from the card; tapping the calculator icon opens it and `2 Enter 3 +` shows exactly the same pixels as `5 Enter`; Breakout's paddle follows the finger (x = 190, then 40); the icon editor opens with its toolbar and writes its working file to the card |
 | Blink | Baseline 500 ms, delay edit, rewiring, serial removal, stop |
 | Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive; LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
+| Blocks (`test/blocks.test.mjs`) | Every toolbox block loads; the new-project blocks blink pin 13 (sampled mid-period: on, off, on, off); pin drop-downs follow the board and keep a saved pin the board lacks. A block program of variables, maths, text, loops, conditions and functions prints `55`, `3.50` (average(3, 4)), `Hi Ann`, `3`, `2`, `60000`, `3.50` (7 ÷ 2), `xxx`, `true`, `same`, `true`, `3`, `100`, `45`, `321` (counting down), a random 1–6 and `127` (map); variables are declared `float`/`String`/`bool`/`long` as expected. Button + potentiometer + PWM LED: "wait until" holds until the button is pressed, the LED's brightness follows map(767) = 191, and goes off on release. Components: servo at 45°, `Hi blocks` and `440` on the I2C LCD, NeoPixel ring LED 1 green and LED 3 (10, 20, 30), DHT22 `T=24.00 H=40.00`, HC-SR04 `D=100` (±1 cm), buzzer at 440 Hz. Each program is generated by the same code as the browser, compiled with arduino-cli and run |
 | Models | Netlist drive/pull-up/resistor rules, diagram warnings, HEX checksum, HD44780 4-bit protocol, DS1307 BCD + rollover, 74HC595 function table |
 
-Sandbox (`check:sandbox`): **13/13 pass**, no console errors. New project dialog
+Sandbox (`check:sandbox`): **19/19 pass**, no console errors. New project dialog
 (Uno), palette search and add, 8 wires drawn by clicking pins, LED and wire colour
 changed in the properties panel, autosave to disk checked through the API, run:
 pot at 0 then 767 changes `analogRead()` and the PWM LED brightness (0.9), clicking
 the light sensor while running and moving its slider changes the lux the sketch
 prints (500 → 10), Library Manager filter, new file + delete, board swapped to a
-Mega (wires kept, compiles and runs), copy of the Blink example, both test projects deleted.
+Mega (wires kept, compiles and runs), copy of the Blink example. Blocks: a new
+blocks project shows the 13 categories, the starter blocks and their code, and is
+saved with `editor: blocks`; a "print" block is dragged with the mouse from
+Terminal into "when Arduino starts" (the code gains `Serial.begin(9600)` and
+`Serial.println("Hello!")`) and a wait is retyped to 200; zoom in, undo, redo;
+Launch runs it (Terminal shows `Hello!`, the board's L LED blinks); after a page
+reload the same blocks and code come back with nothing unsaved; convert to text
+code and back. All three test projects deleted.
 
 Browser (`check:browser`): **12/12 pass**, no console errors. Checks the
 layout (tabs, dark editor with syntax colours, round ▶ + ⋮ buttons, dark
@@ -249,6 +307,8 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 | `my-projects/` | your own sandbox projects (git-ignored) |
 | `src/sim/parts/inputs.mjs`, `outputs.mjs` | sandbox parts: potentiometers, joystick, switches, LDR, NTC, DHT22, HC-SR04, PIR, tilt; RGB LED, bar graph, NeoPixels |
 | `web/catalog.mjs` | parts palette, editable properties, live sensor controls, new-project template |
+| `src/blocks/blocks.mjs`, `generator.mjs` | the Arduino blocks, toolbox and pin lists; blocks → Arduino C++ (shared by browser and tests) |
+| `web/blocks-editor.mjs` | the blocks editor (Blockly workspace, Launch bar, Code Panel); a separate chunk in `web/dist/chunks/`, loaded only for blocks projects |
 | `web/` | single-page UI: `main.mjs` (app, canvas), `editor.mjs` (CodeMirror), `markdown.mjs` (README view), `elements/` (own drawings: 74HC595, OLED, TM1637, MAX7219 matrix, ILI9341 touch display); bundled to `web/dist/app.js` by `npm run build` |
 | `test/`, `scripts/browser-check.mjs` | verification |
 
@@ -274,11 +334,13 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 | DHT sensor library 1.4.7 | MIT (Adafruit) | compiled into sandbox sketches that include it |
 | Adafruit Unified Sensor 1.1.15 | Apache-2.0 | dependency of the DHT library |
 | Adafruit NeoPixel 1.15.6 | LGPL-3.0 | compiled into sandbox sketches that include it |
+| Blockly 13.5.1 | Apache-2.0 (Google) | block editor (bundled; its media files are copied to `web/dist/blockly-media/`) |
+| jsdom (via Blockly) | MIT | lets the tests run Blockly in Node; not bundled |
 | esbuild / playwright-core | MIT / Apache-2.0 | dev only |
 | arduino-cli 1.6.0 | GPL-3.0 | run as a separate program, not bundled |
 | Arduino AVR core 1.8.8 | LGPL-2.1 | compiled into the firmware |
 
-MIT and BSD notices must ship with any distributed build. Get team approval
+MIT and BSD notices, and Blockly's Apache-2.0 licence, must ship with any distributed build. Get team approval
 before integrating, per the working guidelines.
 
 ## Known limits
@@ -306,6 +368,10 @@ before integrating, per the working guidelines.
   default) are own models: the modules' behaviour isn't specified in a datasheet.
 - Sandbox: canvas edits have no undo (diagram.json's editor tab has), one board per circuit, and the
   Library Manager's install needs internet (listing and search work offline).
+- Blocks: no lists/arrays or text-to-number blocks yet; one LCD (I2C) and one NeoPixel strip per program;
+  the running block is not highlighted; a C++ project can't be turned into blocks (only blocks → code and
+  back). On a Mega the analog read block offers A0-A7 (see Boards). The "Ask AI" / AI extension buttons of
+  the earlier design are not included: nothing here calls an online service.
 - Wires are routed automatically (Wokwi's hand-drawn wire bends in
   `diagram.json` are not used). Rotation is in steps of 90°.
 - Circuit edits apply on the next Run; the canvas can be edited only while stopped.
