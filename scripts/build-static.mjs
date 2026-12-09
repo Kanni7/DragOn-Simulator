@@ -1,10 +1,12 @@
 // Builds the online demo: a static site in site/ that Vercel (vercel.json) or
 // any static host serves. No compiler is needed here: the examples and the
 // starter sketches run from the firmware in prebuilt/ (npm run prebuild:firmware),
-// your projects are kept in the browser, and changed code shows a note that
-// compiling needs the local version (npm start).
+// and your projects are kept in the browser. Changed code is compiled by the
+// online compiler at COMPILE_URL (server/compile-service.mjs, e.g. on Render);
+// without one, the page says that compiling needs the local version (npm start).
 //
 //   npm run build:static
+//   COMPILE_URL=https://rel-simulator-compiler.onrender.com npm run build:static
 
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,7 +27,10 @@ await mkdir(join(data, 'projects'), { recursive: true });
 
 // The page: index.html marked as the online demo (web/backend.mjs), the stylesheet and the bundle.
 const html = await readFile(join(root, 'web', 'index.html'), 'utf8');
-const marked = html.replace('<meta name="viewport"', '<meta name="rel-static" content="1">\n  <meta name="viewport"');
+const compileUrl = (process.env.COMPILE_URL ?? '').trim().replace(/\/+$/, '');
+if (compileUrl && !/^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(compileUrl)) throw new Error(`COMPILE_URL must look like https://name.onrender.com, got "${compileUrl}"`);
+const metas = `<meta name="rel-static" content="1">\n  ${compileUrl ? `<meta name="rel-compile-url" content="${compileUrl}">\n  ` : ''}`;
+const marked = html.replace('<meta name="viewport"', `${metas}<meta name="viewport"`);
 if (marked === html) throw new Error('index.html: no viewport meta tag to put the demo marker after');
 await writeFile(join(site, 'index.html'), marked);
 await cp(join(root, 'web', 'style.css'), join(site, 'style.css'));
@@ -63,7 +68,7 @@ await cp(join(prebuilt, 'libraries.json'), join(data, 'libraries.json')).catch((
 
 const have = new Set(firmware.map((n) => n.slice(0, -5)));
 const stale = keys.filter(({ key }) => !have.has(key)).map(({ slug }) => slug);
-console.log(`Built site/: ${projects.length} examples, ${firmware.length} firmware files`);
+console.log(`Built site/: ${projects.length} examples, ${firmware.length} firmware files, ${compileUrl ? `online compiler ${compileUrl}` : 'no online compiler (COMPILE_URL not set)'}`);
 if (stale.length) {
   console.warn(`Warning: no firmware built for the current code of ${stale.join(', ')}: they will not run online.`
     + ' Run npm run prebuild:firmware (needs arduino-cli) and commit prebuilt/.');

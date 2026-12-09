@@ -17,6 +17,7 @@ const runCli = (...args) => {
 
 const libraries = [...new Set([...(await listProjects()).flatMap((p) => p.libraries ?? []), ...SANDBOX_LIBRARIES])].sort();
 runCli('core', 'update-index');
+runCli('lib', 'update-index');
 runCli('core', 'install', 'arduino:avr@1.8.8');
 if (libraries.length) runCli('lib', 'install', ...libraries);
 console.log(`\nReady: arduino:avr@1.8.8 and ${libraries.join(', ')}`);

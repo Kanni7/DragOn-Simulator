@@ -5,14 +5,23 @@
 // - Online demo (a static site, scripts/build-static.mjs): the example projects
 //   are plain files under /data/; there is no compiler, so a sketch runs when
 //   firmware for exactly its code was built in advance (the examples and the
-//   starter sketches, see src/firmware-key.mjs); your projects are kept in this
-//   browser (localStorage).
+//   starter sketches, see src/firmware-key.mjs); other code is sent to the
+//   online compiler (server/compile-service.mjs, on Render) when the site was
+//   built with one (COMPILE_URL); your projects are kept in this browser
+//   (localStorage).
 //
-// The demo's index.html carries <meta name="rel-static">.
+// The demo's index.html carries <meta name="rel-static"> and, with an online
+// compiler, <meta name="rel-compile-url">.
 
 import { firmwareKey } from '../src/firmware-key.mjs';
 
 export const isStatic = !!document.querySelector('meta[name="rel-static"]');
+export const compileUrl = isStatic
+  ? (document.querySelector('meta[name="rel-compile-url"]')?.content ?? '').replace(/\/+$/, '')
+  : '';
+
+// The free online compiler sleeps when unused: wake it as soon as the page opens.
+if (compileUrl) fetch(`${compileUrl}/health`, { mode: 'no-cors' }).catch(() => {});
 
 export const LOCAL_ONLY = 'Compiling needs the local version of the simulator (npm start in rel-simulator/): '
   + 'this online demo has no Arduino compiler.';
@@ -73,6 +82,31 @@ const server = {
 const STORE = 'rel-simulator:my-projects';
 const BOARD_NAMES = new Set(['uno', 'nano', 'mega']);
 
+// The online compiler answers like the local server's /api/compile. It may be
+// asleep (free plan) or slow (little CPU), so the page says so after a few seconds.
+async function compileOnline(body, onWait) {
+  const slow = setTimeout(() => onWait?.('Compiling online… The online compiler sleeps when nobody uses it: the first compile can take a minute or two.'), 4000);
+  const abort = new AbortController();
+  const limit = setTimeout(() => abort.abort(), 300_000);
+  try {
+    const res = await fetch(`${compileUrl}/api/compile`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: abort.signal,
+    });
+    const out = await res.json().catch(() => null);
+    if (out && typeof out.ok === 'boolean') return { ...out, online: true, title: out.ok ? undefined : res.ok ? 'Compilation failed' : 'Online compiler' };
+    return { ok: false, title: 'Online compiler', log: `The online compiler answered HTTP ${res.status}. Try again in a minute.` };
+  } catch (err) {
+    const why = err.name === 'AbortError' ? 'it did not answer within 5 minutes' : 'it could not be reached';
+    return {
+      ok: false, title: 'Online compiler', unavailable: true,
+      log: `The online compiler (${compileUrl}) did not compile the sketch: ${why}. Try again in a minute, or use the local version of the simulator (npm start in rel-simulator/).`,
+    };
+  } finally {
+    clearTimeout(slow);
+    clearTimeout(limit);
+  }
+}
+
 function readStore() {
   try {
     const all = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -110,8 +144,9 @@ const browser = {
   listProjects: () => getJson('/data/projects.json'),
   loadProject: (slug) => getJson(`/data/projects/${enc(slug)}.json`),
   sdcard: (slug) => getJson(`/data/projects/${enc(slug)}/sdcard.json`),
-  // Firmware built in advance for exactly this code, board and RAM size, if there is one.
-  async compile({ files, board, project, fakeRamSize }) {
+  // Firmware built in advance for exactly this code, board and RAM size, if there
+  // is one; otherwise the online compiler, if the site has one.
+  async compile({ files, board, project, fakeRamSize }, { onWait } = {}) {
     let key = null;
     try {
       key = await firmwareKey({ board, fakeRamSize, files });
@@ -123,6 +158,7 @@ const browser = {
       const built = await res.json();
       return { ok: true, hex: built.hex, ms: 0, precompiled: true };
     }
+    if (compileUrl) return compileOnline({ files, board, project, fakeRamSize }, onWait);
     const why = project
       ? `${LOCAL_ONLY}\n\nThe examples run here as they are. To run this one again, undo your changes to its code: ▾ → "Reset all files to the original".`
       : `${LOCAL_ONLY}\n\nA new project runs here until its code is changed. Your project is kept in this browser; to run it, open the local version and paste the code into a new project (in a blocks project, the Code Panel's Copy button copies the code).`;
@@ -187,7 +223,7 @@ const browser = {
   async installLibrary() {
     throw new Error('Adding libraries needs the local version (npm start).');
   },
-  where: () => 'this browser (online demo)',
+  where: () => 'this browser (online version)',
   trashNote: 'It is removed from this browser.',
 };
 

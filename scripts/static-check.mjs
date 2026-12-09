@@ -1,9 +1,16 @@
 // Checks the online demo (site/, from npm run build:static) in a headless
 // browser, served as a static host such as Vercel serves it: examples run from
 // firmware built in advance, new projects are kept in the browser and their
-// starter code runs, changed code says that compiling needs the local version.
+// starter code runs. Changed code says that compiling needs the local version,
+// or, when the site was built with an online compiler (COMPILE_URL), is
+// compiled by it and runs.
 //
 //   npm run build:static && npm run check:static
+//
+// With a local online compiler (PowerShell):
+//   $env:ALLOWED_ORIGINS='http://127.0.0.1:5180'; $env:PORT=5181; node server/compile-service.mjs
+//   $env:COMPILE_URL='http://127.0.0.1:5181'; npm run build:static
+//   $env:STATIC_PORT=5180; npm run check:static
 
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
@@ -29,7 +36,7 @@ const server = createServer(async (req, res) => {
   res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
   res.end(body);
 });
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+await new Promise((resolve) => server.listen(Number(process.env.STATIC_PORT) || 0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', headless: true });
@@ -110,7 +117,40 @@ await check('An example with a microSD card runs (Calculator Breakout)', async (
   return 'running, SD card files loaded';
 });
 
-await check('Changed example code explains that compiling needs the local version', async () => {
+const hasCompiler = await page.evaluate(() => !!document.querySelector('meta[name="rel-compile-url"]'));
+
+if (hasCompiler) {
+  await check('Changed example code is compiled by the online compiler and runs (Blink at 100 ms)', async () => {
+    await openExample('blink');
+    const code = await page.evaluate(() => document.querySelector('#editor .cm-content').cmTile.root.view.state.doc.toString());
+    if (!/DELAY_MS = \d+/.test(code)) throw new Error('Blink has no DELAY_MS constant');
+    await setEditorText(code.replace(/DELAY_MS = \d+/, 'DELAY_MS = 100'));
+    await page.click('#run');
+    await until(() => document.getElementById('status').textContent.includes('compiled online'), undefined, 180000);
+    // At 100 ms the LED changes about 10 times a second.
+    const changes = await page.evaluate(() => new Promise((resolve) => {
+      const led = document.querySelector('#parts [data-part-id="led1"]');
+      let last = led.value;
+      let n = 0;
+      const timer = setInterval(() => { if (led.value !== last) { n++; last = led.value; } }, 5);
+      setTimeout(() => { clearInterval(timer); resolve(n); }, 1000);
+    }));
+    await stop();
+    if (changes < 6) throw new Error(`only ${changes} LED changes in a second`);
+    return `${await status()}; ${changes} LED changes in 1 s`;
+  });
+
+  await check('A compile error from the online compiler shows in the panel', async () => {
+    await setEditorText('void setup() { nope(); }\nvoid loop() {}\n');
+    await page.click('#run');
+    await until(() => document.getElementById('status').textContent.startsWith('Compilation failed'), undefined, 180000);
+    const text = await page.textContent('#serial');
+    if (!/'nope' was not declared/.test(text)) throw new Error(text);
+    return text.split('\n').find((l) => l.includes('error')).trim();
+  });
+}
+
+if (!hasCompiler) await check('Changed example code explains that compiling needs the local version', async () => {
   await openExample('blink');
   await setEditorText('void setup() { pinMode(13, OUTPUT); }\nvoid loop() { digitalWrite(13, HIGH); }\n');
   await page.click('#run');

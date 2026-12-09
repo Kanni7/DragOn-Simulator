@@ -12,7 +12,7 @@ import { RealtimeLoop } from '../src/sim/realtime.mjs';
 import { parseDiagram } from '../src/sim/diagram.mjs';
 import { partPins } from '../src/sim/parts/index.mjs';
 import { CodeEditor } from './editor.mjs';
-import { backend, isStatic } from './backend.mjs';
+import { backend, compileUrl, isStatic } from './backend.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import {
   BOARD_IDS, BOARD_KEYS, BOARD_TYPES, CATALOG, CATEGORIES, CONTROLS, PROPS, WIRE_COLORS, newDiagram, newSketch,
@@ -315,7 +315,7 @@ function renderLibraries() {
   const results = el('ul', { className: 'lib-list' });
   if (isStatic) {
     nodes.push(el('h3', { textContent: 'Add a library' }),
-      el('p', { className: 'muted', textContent: 'Adding libraries needs the local version of the simulator (npm start in rel-simulator/). This online demo lists the libraries the local version comes with.' }));
+      el('p', { className: 'muted', textContent: compileUrl ? 'Adding libraries needs the local version of the simulator (npm start in rel-simulator/). Online, sketches can use the libraries listed here.' : 'Adding libraries needs the local version of the simulator (npm start in rel-simulator/). This online demo lists the libraries the local version comes with.' }));
   } else {
     nodes.push(
       el('h3', { textContent: 'Add a library' }),
@@ -454,7 +454,7 @@ async function openProject(kind, slug, { force = false } = {}) {
   view.auto = true;
   await applyDiagram();
   if (token !== loadToken) return;
-  setStatus(isStatic && kind === 'mine' ? 'Ready (online demo: saved in this browser; changed code runs only in the local version)'
+  setStatus(isStatic && kind === 'mine' ? (compileUrl ? 'Ready (online version: your projects are saved in this browser)' : 'Ready (online demo: saved in this browser; changed code runs only in the local version)')
     : usesBlocks() ? 'Ready: drag blocks from the categories, add parts with ＋, then press Launch'
       : kind === 'mine' ? 'Ready: add parts with ＋, wire them, write code, press ▶' : 'Ready: press ▶ to start');
 }
@@ -2129,9 +2129,15 @@ async function run() {
   let result;
   try {
     // The project's own libraries/ folder and Wokwi's "__fakeRamSize" board attribute. The online
-    // demo has no compiler: it runs firmware built in advance for exactly this code.
+    // version runs firmware built in advance for exactly this code, or asks its online compiler.
     result = await backend.compile({
       files, board, project: project.kind === 'example' ? project.slug : undefined, fakeRamSize: fakeRamSize(diagram.parts.find((p) => BOARDS[p.type])),
+    }, {
+      onWait: (text) => {
+        if (token !== loadToken) return;
+        ui.overlay.textContent = text;
+        setStatus(text);
+      },
     });
   } finally {
     compiling = false;
@@ -2142,9 +2148,12 @@ async function run() {
   if (!result.ok) {
     ui.serial.textContent = result.log || 'Compilation failed.';
     showMonitor('error');
+    if (result.title) ui.monitorTitle.textContent = result.title;
     if (result.unavailable) {
-      ui.monitorTitle.textContent = 'Online demo: no compiler';
-      setStatus('Compiling needs the local version: see the panel below the circuit', 'error');
+      if (!result.title) ui.monitorTitle.textContent = 'Online demo: no compiler';
+      setStatus(compileUrl ? 'The online compiler did not answer: see the panel below the circuit' : 'Compiling needs the local version: see the panel below the circuit', 'error');
+    } else if (result.title === 'Online compiler') {
+      setStatus('The online compiler could not compile it now: see the panel below the circuit', 'error');
     } else {
       setStatus('Compilation failed: see the panel below the circuit', 'error');
     }
@@ -2182,7 +2191,9 @@ async function run() {
   ui.simInfo.hidden = false;
   setRunButton('running');
   loop.start();
-  setStatus(result.precompiled ? 'Running · firmware built in advance (online demo)' : `Running · compiled in ${((result.ms ?? 0) / 1000).toFixed(1)} s`, 'ok');
+  const took = `${((result.ms ?? 0) / 1000).toFixed(1)} s`;
+  setStatus(result.precompiled ? 'Running · firmware built in advance (online version)'
+    : result.online ? `Running · compiled online in ${took}` : `Running · compiled in ${took}`, 'ok');
 }
 
 ui.run.addEventListener('click', toggleRun);

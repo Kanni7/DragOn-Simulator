@@ -206,14 +206,16 @@ Every module checks its own VCC/GND wiring: an unpowered sensor drives nothing.
 The same page can be published as a static website: `vercel.json` makes Vercel
 run `npm run build:static` and serve the `site/` folder it writes. A static host
 has no Arduino compiler (arduino-cli and its AVR toolchain need ~280 MB, more
-than a Vercel function may hold), so the demo differs from the local version:
+than a Vercel function may hold). Code that was not built in advance is sent to
+the **online compiler** (next section), if the site was built with one:
 
-| | Local version (`npm start`) | Online demo |
+| | Local version (`npm start`) | Online version |
 |---|---|---|
-| Example projects | compiled when you press ▶ | run from firmware built in advance, as long as their code is unchanged |
+| Example projects | compiled when you press ▶ | run at once from firmware built in advance while their code is unchanged; changed code goes to the online compiler |
 | Your own projects | saved in `my-projects/` | saved in your browser (localStorage) |
-| A new project (blocks or code) | compiles anything you write | its starter code runs; once changed, ▶ / Launch explains that compiling needs the local version |
-| Library Manager | lists, searches and installs | lists the libraries the local version comes with |
+| A new project (blocks or code) | compiles anything you write | its starter code runs at once; changed code goes to the online compiler |
+| Without an online compiler | | changed code: ▶ / Launch explains that compiling needs the local version |
+| Library Manager | lists, searches and installs | lists the libraries the online compiler has |
 
 The firmware is found by a fingerprint of the board, RAM size and source files
 (`src/firmware-key.mjs`), so an unchanged copy of an example runs too.
@@ -226,6 +228,51 @@ npm run check:static        # serves site/ like a static host and drives it in h
 
 `build:static` warns when an example has no firmware for its current code (run
 `prebuild:firmware` and commit `prebuilt/`).
+
+### Online compiler (Render)
+
+`server/compile-service.mjs` compiles sketches for the online version: only
+`POST /api/compile` (the same answers as the local server) and `GET /health`.
+It runs in a Docker container (`compiler/Dockerfile`: Node 22, arduino-cli
+1.6.0, the AVR core 1.8.8 and the libraries, every example compiled once while
+the image is built). `render.yaml` describes it for Render (free plan, Singapore).
+
+Setting it up (once):
+
+1. **Render:** sign in at [render.com](https://render.com) with GitHub, then
+   **New → Blueprint**, pick this repository and **Deploy Blueprint**. The
+   first build takes about 10–15 minutes (it downloads the toolchain and compiles
+   every example once).
+2. Open the service's address (e.g. `https://rel-simulator-compiler.onrender.com`;
+   Render shows it on the service page) with `/health` at the end: it answers
+   `{"ok":true,…}`.
+3. **Vercel:** Project → Settings → Environment Variables: add `COMPILE_URL` =
+   that address (without `/health`), then Deployments → ⋯ → **Redeploy**.
+4. If the site is served from another address too, add it to `ALLOWED_ORIGINS`
+   in the Render service's Environment tab (comma-separated, no trailing slash).
+
+On Render's free plan the service has 0.1 CPU and 512 MB, and it sleeps after
+15 minutes without requests: the first compile after a quiet spell waits up to
+a minute for it to wake up (the page wakes it as soon as it opens and says what
+is happening), and compiles take longer than on a laptop. A paid plan (more CPU,
+no sleeping) needs only `plan:` changed in `render.yaml`.
+
+Protection, since anyone can reach it: browsers may call it only from the pages
+in `ALLOWED_ORIGINS` (other programs can still call it); 30 compiles per address
+per 10 minutes (`RATE_LIMIT`), at most 6 waiting (`MAX_QUEUE`), 600 KB per
+request, 4 minutes per compile; it runs as an unprivileged user and arduino-cli
+gets only paths and Arduino settings from the environment (`server/clean-env.mjs`).
+A sketch can make the compiler read any file the container can see, so **put no
+secrets in this service's environment or image**.
+
+Locally (PowerShell), the online version with its compiler:
+
+```powershell
+$env:ALLOWED_ORIGINS='http://127.0.0.1:5180'; $env:PORT=5181; node server/compile-service.mjs
+# in another terminal:
+$env:COMPILE_URL='http://127.0.0.1:5181'; npm run build:static
+$env:STATIC_PORT=5180; npm run check:static
+```
 
 ## Tests
 
@@ -243,7 +290,7 @@ folder (see the top of `scripts/sandbox-check.mjs`).
 
 ### Results (9 Dec 2026, Windows 11, Node 24.14, arduino-cli 1.6.0, arduino:avr 1.8.8)
 
-Headless (`npm test`): **44/44 pass**. The table lists the main checks; the projects from the Wokwi zips
+Headless (`npm test`): **46/46 pass**. The table lists the main checks; the projects from the Wokwi zips
 (Mini Piano, LED Matrix Tunnel, Pong, Dino, 32 Servos, Mega) have their own tests in `test/featured.test.mjs`,
 `test/mega.test.mjs` and `test/projects.test.mjs`.
 
@@ -258,6 +305,7 @@ Headless (`npm test`): **44/44 pass**. The table lists the main checks; the proj
 | Blink | Baseline 500 ms, delay edit, rewiring, serial removal, stop |
 | Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive; LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
 | Blocks (`test/blocks.test.mjs`) | Every toolbox block loads; the new-project blocks blink pin 13 (sampled mid-period: on, off, on, off); pin drop-downs follow the board and keep a saved pin the board lacks. A block program of variables, maths, text, loops, conditions and functions prints `55`, `3.50` (average(3, 4)), `Hi Ann`, `3`, `2`, `60000`, `3.50` (7 ÷ 2), `xxx`, `true`, `same`, `true`, `3`, `100`, `45`, `321` (counting down), a random 1–6 and `127` (map); variables are declared `float`/`String`/`bool`/`long` as expected. Button + potentiometer + PWM LED: "wait until" holds until the button is pressed, the LED's brightness follows map(767) = 191, and goes off on release. Components: servo at 45°, `Hi blocks` and `440` on the I2C LCD, NeoPixel ring LED 1 green and LED 3 (10, 20, 30), DHT22 `T=24.00 H=40.00`, HC-SR04 `D=100` (±1 cm), buzzer at 440 Hz. Each program is generated by the same code as the browser, compiled with arduino-cli and run |
+| Online compiler (`test/compile-service.test.mjs`) | The service started as its own process: `/health`; the CORS preflight is answered for the allowed page only (another page gets 403 and no CORS header); a sketch compiles to HEX with the page's CORS header; a compile error comes back with the user's file name (`my.ino:1:…: error: 'nope' was not declared`); another page, an unknown board, 700 KB and non-JSON are refused (403, 400, 413, 415); the 5th compile within the limit of 4 gets 429. arduino-cli keeps only paths and Arduino settings from the environment (tokens and service variables removed) |
 | Models | Netlist drive/pull-up/resistor rules, diagram warnings, HEX checksum, HD44780 4-bit protocol, DS1307 BCD + rollover, 74HC595 function table |
 
 Sandbox (`check:sandbox`): **19/19 pass**, no console errors. New project dialog
@@ -287,8 +335,11 @@ rotated and deleted (all checked in `diagram.json`). The Calculator project
 boots to its home screen, the calculator icon is tapped with the mouse and a
 digit typed on it. Switching projects stops the running one. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
-Online demo (`check:static`): **10/10 pass**, no console errors, and the page makes
-no `/api/` requests. Blink runs from its built firmware (the LED blinks); the
+Online version (`check:static`): **10/10 pass** without an online compiler and
+**11/11** with one (the local compile service), no console errors, and the page
+makes no `/api/` requests. With the compiler, Blink changed to 100 ms is compiled
+online and its LED changes 10 times a second, and a compile error shows in the
+panel. Blink runs from its built firmware (the LED blinks); the
 Calculator project runs with its SD card files; a changed Blink explains that
 compiling needs the local version; a new blocks project is kept in localStorage,
 Launch runs its starter blocks (the L LED blinks); a new code project prints
@@ -345,6 +396,7 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 | `src/blocks/blocks.mjs`, `generator.mjs` | the Arduino blocks, toolbox and pin lists; blocks → Arduino C++ (shared by browser and tests) |
 | `web/blocks-editor.mjs` | the blocks editor (Blockly workspace, Launch bar, Code Panel); a separate chunk in `web/dist/chunks/`, loaded only for blocks projects |
 | `web/backend.mjs` | where projects come from and how sketches compile: the local server, or (online demo) static files, firmware built in advance and the browser's storage |
+| `server/compile-service.mjs`, `clean-env.mjs`, `compiler/Dockerfile`, `render.yaml`, `scripts/warm-compiler.mjs` | the online compiler (Render) |
 | `prebuilt/`, `src/firmware-key.mjs` | firmware for the online demo (examples and starter sketches) and the fingerprint that finds it; `scripts/prebuild-firmware.mjs`, `build-static.mjs`, `vercel.json` build the demo |
 | `web/` | single-page UI: `main.mjs` (app, canvas), `editor.mjs` (CodeMirror), `markdown.mjs` (README view), `elements/` (own drawings: 74HC595, OLED, TM1637, MAX7219 matrix, ILI9341 touch display); bundled to `web/dist/app.js` by `npm run build` |
 | `test/`, `scripts/browser-check.mjs`, `sandbox-check.mjs`, `static-check.mjs` | verification |

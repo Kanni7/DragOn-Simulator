@@ -1,0 +1,23 @@
+# Render Blueprint: the online compiler for the REL Simulator's online demo.
+# In Render: New → Blueprint → pick this repository. See README, "Online compiler".
+services:
+  - type: web
+    name: rel-simulator-compiler
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./compiler/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # Pages that may use the compiler (comma-separated, no trailing slash).
+      - key: ALLOWED_ORIGINS
+        value: https://dragon-simulator.vercel.app
+    buildFilter:
+      paths:
+        - compiler/**
+        - server/**
+        - projects/**
+        - scripts/setup-arduino.mjs
+        - scripts/warm-compiler.mjs
+        - web/catalog.mjs
