@@ -246,8 +246,10 @@ Setting it up (once):
 2. Open the service's address (e.g. `https://rel-simulator-compiler.onrender.com`;
    Render shows it on the service page) with `/health` at the end: it answers
    `{"ok":true,…}`.
-3. **Vercel:** Project → Settings → Environment Variables: add `COMPILE_URL` =
-   that address (without `/health`), then Deployments → ⋯ → **Redeploy**.
+3. **Vercel:** the address is in `vercel.json` (`buildCommand`,
+   `https://rel-simulator-compiler.onrender.com`). For another address, change it
+   there, or set `COMPILE_URL` in Vercel (Project → Settings → Environment
+   Variables), which takes precedence, then Deployments → ⋯ → **Redeploy**.
 4. If the site is served from another address too, add it to `ALLOWED_ORIGINS`
    in the Render service's Environment tab (comma-separated, no trailing slash).
 
