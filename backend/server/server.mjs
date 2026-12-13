@@ -10,8 +10,8 @@ import { listProjects, loadProject, loadSdCard, projectLibraries } from './proje
 import { createMyProject, deleteMyProject, listMyProjects, loadMyProject, saveMyProject } from './my-projects.mjs';
 import { installedLibraries, installLibrary, searchLibraries } from './libraries.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const webDir = join(root, 'web');
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const webDir = join(root, 'frontend', 'web');
 const workDir = join(root, '.cache', 'server');
 const port = Number(process.env.PORT) || 5175;
 const host = '127.0.0.1';

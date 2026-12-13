@@ -43,6 +43,17 @@ export class Ds1307 {
     return this.baseMs + Math.floor(elapsed / 1000) * 1000;
   }
 
+  // The Arduino was reset but the clock has its own battery: carry on from `before`'s time
+  // (to the millisecond, so the next second ticks on time) and keep its RAM and control byte.
+  keepFrom(before) {
+    this.regs.set(before.regs);
+    this.halted = before.halted;
+    const elapsed = before.halted ? 0 : before.ctx.timeMs() - before.baseSimMs;
+    const whole = Math.floor(elapsed / 1000) * 1000;
+    this.baseMs = before.baseMs + whole;
+    this.baseSimMs = this.ctx.timeMs() - (elapsed - whole);
+  }
+
   refreshTimeRegisters() {
     const d = new Date(this.nowMs());
     this.regs[0] = bcd(d.getUTCSeconds()) | (this.halted ? 0x80 : 0);

@@ -1,8 +1,8 @@
-// Builds the online demo: a static site in site/ that Vercel (vercel.json) or
+// Builds the online demo: a static site in frontend/site/ that Vercel (vercel.json) or
 // any static host serves. No compiler is needed here: the examples and the
-// starter sketches run from the firmware in prebuilt/ (npm run prebuild:firmware),
+// starter sketches run from the firmware in backend/prebuilt/ (npm run prebuild:firmware),
 // and your projects are kept in the browser. Changed code is compiled by the
-// online compiler at COMPILE_URL (server/compile-service.mjs, e.g. on Render);
+// online compiler at COMPILE_URL (backend/server/compile-service.mjs, e.g. on Render);
 // without one, the page says that compiling needs the local version (npm start).
 //
 //   npm run build:static
@@ -11,13 +11,13 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listProjects, loadProject, loadSdCard } from '../server/projects.mjs';
+import { listProjects, loadProject, loadSdCard } from '../../backend/server/projects.mjs';
 import { firmwareKey, SOURCE_FILE } from '../src/firmware-key.mjs';
 import { fakeRamSize } from '../src/sim/simulation.mjs';
 import { BOARD_KEYS } from '../web/catalog.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const site = join(root, 'site');
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const site = join(root, 'frontend', 'site');
 const data = join(site, 'data');
 
 await import('./build.mjs');
@@ -25,16 +25,16 @@ await import('./build.mjs');
 await rm(site, { recursive: true, force: true });
 await mkdir(join(data, 'projects'), { recursive: true });
 
-// The page: index.html marked as the online demo (web/backend.mjs), the stylesheet and the bundle.
-const html = await readFile(join(root, 'web', 'index.html'), 'utf8');
+// The page: index.html marked as the online demo (frontend/web/backend.mjs), the stylesheet and the bundle.
+const html = await readFile(join(root, 'frontend', 'web', 'index.html'), 'utf8');
 const compileUrl = (process.env.COMPILE_URL ?? '').trim().replace(/\/+$/, '');
 if (compileUrl && !/^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(compileUrl)) throw new Error(`COMPILE_URL must look like https://name.onrender.com, got "${compileUrl}"`);
 const metas = `<meta name="rel-static" content="1">\n  ${compileUrl ? `<meta name="rel-compile-url" content="${compileUrl}">\n  ` : ''}`;
 const marked = html.replace('<meta name="viewport"', `${metas}<meta name="viewport"`);
 if (marked === html) throw new Error('index.html: no viewport meta tag to put the demo marker after');
 await writeFile(join(site, 'index.html'), marked);
-await cp(join(root, 'web', 'style.css'), join(site, 'style.css'));
-await cp(join(root, 'web', 'dist'), join(site, 'dist'), { recursive: true, filter: (src) => !src.endsWith('.map') });
+await cp(join(root, 'frontend', 'web', 'style.css'), join(site, 'style.css'));
+await cp(join(root, 'frontend', 'web', 'dist'), join(site, 'dist'), { recursive: true, filter: (src) => !src.endsWith('.map') });
 
 const writeJson = async (file, value) => {
   await mkdir(join(file, '..'), { recursive: true });
@@ -60,7 +60,7 @@ for (const { slug } of projects) {
 }
 
 // Firmware built in advance, and the Library Manager's list.
-const prebuilt = join(root, 'prebuilt');
+const prebuilt = join(root, 'backend', 'prebuilt');
 const firmware = (await readdir(join(prebuilt, 'firmware')).catch(() => [])).filter((n) => /^[0-9a-f]{32}\.json$/.test(n));
 await mkdir(join(data, 'firmware'), { recursive: true });
 for (const name of firmware) await cp(join(prebuilt, 'firmware', name), join(data, 'firmware', name));
@@ -68,8 +68,8 @@ await cp(join(prebuilt, 'libraries.json'), join(data, 'libraries.json')).catch((
 
 const have = new Set(firmware.map((n) => n.slice(0, -5)));
 const stale = keys.filter(({ key }) => !have.has(key)).map(({ slug }) => slug);
-console.log(`Built site/: ${projects.length} examples, ${firmware.length} firmware files, ${compileUrl ? `online compiler ${compileUrl}` : 'no online compiler (COMPILE_URL not set)'}`);
+console.log(`Built frontend/site/: ${projects.length} examples, ${firmware.length} firmware files, ${compileUrl ? `online compiler ${compileUrl}` : 'no online compiler (COMPILE_URL not set)'}`);
 if (stale.length) {
   console.warn(`Warning: no firmware built for the current code of ${stale.join(', ')}: they will not run online.`
-    + ' Run npm run prebuild:firmware (needs arduino-cli) and commit prebuilt/.');
+    + ' Run npm run prebuild:firmware (needs arduino-cli) and commit backend/prebuilt/.');
 }

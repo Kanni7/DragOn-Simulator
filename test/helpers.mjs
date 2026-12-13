@@ -1,13 +1,13 @@
-// Shared helpers for project tests: compile a project from projects/, run it,
+// Shared helpers for project tests: compile a project from backend/projects/, run it,
 // and interact with parts the way a person would.
 
 import assert from 'node:assert/strict';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compileSketch } from '../server/compile.mjs';
-import { loadProject, loadSdCard, projectLibraries } from '../server/projects.mjs';
-import { Simulation, fakeRamSize } from '../src/sim/simulation.mjs';
-import { BOARDS } from '../src/sim/boards.mjs';
+import { compileSketch } from '../backend/server/compile.mjs';
+import { loadProject, loadSdCard, projectLibraries } from '../backend/server/projects.mjs';
+import { Simulation, fakeRamSize } from '../frontend/src/sim/simulation.mjs';
+import { BOARDS } from '../frontend/src/sim/boards.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 // node --test runs each test file in its own process; compiles are queued only

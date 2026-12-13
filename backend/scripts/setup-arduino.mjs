@@ -1,5 +1,5 @@
 // Installs the Arduino AVR core and the exact library versions the example
-// projects need (read from projects/*/project.json), plus the libraries for
+// projects need (read from backend/projects/*/project.json), plus the libraries for
 // the sandbox's parts. Safe to run again.
 //
 //   npm run setup:arduino

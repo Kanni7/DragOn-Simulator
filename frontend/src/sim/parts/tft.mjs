@@ -240,6 +240,11 @@ export class MicroSdCard {
     this.writes = 0;
   }
 
+  // The Arduino was reset: the card keeps what was written to it.
+  keepFrom(before) {
+    this.image = before.image;
+  }
+
   attach() {
     if (!this.ctx.spi.connected('SCK', 'DI', 'DO')) {
       this.ctx.warn(`microSD card "${this.ctx.id}": SCK/DI/DO are not wired to the board's SPI pins.`);

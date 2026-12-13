@@ -1,10 +1,10 @@
 // Builds the firmware the online demo runs (it has no compiler): every example
 // project, and the starter sketch of a new project (code and blocks) for each
-// board. Writes prebuilt/firmware/<key>.json (see src/firmware-key.mjs) and
-// prebuilt/libraries.json, the libraries listed in the demo's Library Manager.
+// board. Writes backend/prebuilt/firmware/<key>.json (see frontend/src/firmware-key.mjs)
+// and backend/prebuilt/libraries.json, the libraries listed in the demo's Library Manager.
 //
 // Needs arduino-cli with the setup from npm run setup:arduino. Run it after
-// changing an example or the starters, and commit prebuilt/:
+// changing an example or the starters, and commit backend/prebuilt/:
 //
 //   npm run prebuild:firmware
 
@@ -17,14 +17,14 @@ import { fileURLToPath } from 'node:url';
 import { compileSketch } from '../server/compile.mjs';
 import { installedLibraries, SANDBOX_LIBRARIES } from '../server/libraries.mjs';
 import { listProjects, loadProject, projectLibraries } from '../server/projects.mjs';
-import { defineArduinoBlocks, starterBlocks } from '../src/blocks/blocks.mjs';
-import { codeFromBlocks, createArduinoGenerator } from '../src/blocks/generator.mjs';
-import { firmwareKey, SOURCE_FILE } from '../src/firmware-key.mjs';
-import { fakeRamSize } from '../src/sim/simulation.mjs';
-import { BOARD_KEYS, newSketch } from '../web/catalog.mjs';
+import { defineArduinoBlocks, starterBlocks } from '../../frontend/src/blocks/blocks.mjs';
+import { codeFromBlocks, createArduinoGenerator } from '../../frontend/src/blocks/generator.mjs';
+import { firmwareKey, SOURCE_FILE } from '../../frontend/src/firmware-key.mjs';
+import { fakeRamSize } from '../../frontend/src/sim/simulation.mjs';
+import { BOARD_KEYS, newSketch } from '../../frontend/web/catalog.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const out = join(root, 'prebuilt');
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const out = join(root, 'backend', 'prebuilt');
 const workDir = join(root, '.cache', 'prebuild');
 
 Blockly.setLocale(En);

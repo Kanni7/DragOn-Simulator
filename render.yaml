@@ -6,7 +6,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    dockerfilePath: ./compiler/Dockerfile
+    dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     healthCheckPath: /health
     envVars:
@@ -15,9 +15,9 @@ services:
         value: https://dragon-simulator.vercel.app
     buildFilter:
       paths:
-        - compiler/**
-        - server/**
-        - projects/**
-        - scripts/setup-arduino.mjs
-        - scripts/warm-compiler.mjs
-        - web/catalog.mjs
+        - backend/Dockerfile
+        - backend/server/**
+        - backend/projects/**
+        - backend/scripts/setup-arduino.mjs
+        - backend/scripts/warm-compiler.mjs
+        - frontend/web/catalog.mjs

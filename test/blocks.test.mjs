@@ -8,10 +8,10 @@ import assert from 'node:assert/strict';
 import Blockly from 'blockly/core';
 import 'blockly/blocks';
 import * as En from 'blockly/msg/en';
-import { compileSketch } from '../server/compile.mjs';
-import { Simulation } from '../src/sim/simulation.mjs';
-import { defineArduinoBlocks, setBlocksBoard, starterBlocks, toolbox } from '../src/blocks/blocks.mjs';
-import { createArduinoGenerator, codeFromBlocks } from '../src/blocks/generator.mjs';
+import { compileSketch } from '../backend/server/compile.mjs';
+import { Simulation } from '../frontend/src/sim/simulation.mjs';
+import { defineArduinoBlocks, setBlocksBoard, starterBlocks, toolbox } from '../frontend/src/blocks/blocks.mjs';
+import { createArduinoGenerator, codeFromBlocks } from '../frontend/src/blocks/generator.mjs';
 import { workDir, runUntil } from './helpers.mjs';
 
 Blockly.setLocale(En);

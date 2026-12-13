@@ -12,7 +12,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5175';
 const shots = join(root, 'docs', 'screenshots');
 await mkdir(shots, { recursive: true });
@@ -393,6 +393,114 @@ await check('Calculator, Breakout & Icon editor: SD card + touch screen on a Meg
   if (await tftRegion() === before) throw new Error('tapping "7" did not change the calculator display');
   await page.screenshot({ path: join(shots, 'calculator-app.png') });
   return `home screen drawn ${bootSec} s after Run; calculator opened by touch; "7" typed`;
+});
+
+// ---------------------------------------------------------------- Pause, Resume, Reset (CTO-19.3)
+// Simulated time from the readout (mm:ss.mmm), in seconds.
+const simSeconds = () => page.evaluate(() => {
+  const [m, s] = document.getElementById('sim-time').textContent.split(':');
+  return Number(m) * 60 + Number(s);
+});
+// How often the LED changes within `ms` of real time.
+const ledChanges = (ms) => page.evaluate(async (ms) => {
+  const led = document.querySelector('#parts wokwi-led');
+  let last = led.value;
+  let n = 0;
+  const t0 = performance.now();
+  while (performance.now() - t0 < ms) {
+    await new Promise((r) => setTimeout(r, 5));
+    if (led.value !== last) { last = led.value; n++; }
+  }
+  return n;
+}, ms);
+const statusStarts = (text, timeout) => until((t) => document.getElementById('status').textContent.startsWith(t), text, timeout);
+const serialStarts = async () => (await page.textContent('#serial')).split('Blink started').length - 1;
+
+await check('Pause / Resume / Reset buttons, Ctrl+. and Ctrl+Shift+., and the board\'s own reset button', async () => {
+  await open('blink');
+  const idle = await page.evaluate(() => [document.getElementById('pause').hidden, document.getElementById('reset').hidden]);
+  if (!idle.every(Boolean)) throw new Error('Pause and Reset should be hidden before Run');
+  await run();
+  await wait(1300);
+  const shown = await page.evaluate(() => [document.getElementById('pause').hidden, document.getElementById('reset').hidden]);
+  if (shown.some(Boolean)) throw new Error('Pause and Reset should show while running');
+  // The ⋮ menu opens under its button, which Pause and Reset have moved along.
+  await page.click('#more');
+  const offset = await page.evaluate(() => document.getElementById('more-menu').offsetLeft - document.getElementById('more').offsetLeft);
+  await page.keyboard.press('Escape');
+  if (offset !== 0) throw new Error(`More menu is ${offset}px away from its button`);
+
+  // Pause: simulated time and the LED stop; the button turns into ▶ Resume.
+  await page.click('#pause');
+  await statusStarts('Paused at');
+  const pausedAt = await simSeconds();
+  const look = await page.evaluate(() => ({
+    speed: document.getElementById('sim-speed').textContent,
+    resume: document.getElementById('pause').classList.contains('paused') && document.getElementById('pause').getAttribute('aria-label'),
+  }));
+  if (look.speed !== 'Paused' || look.resume !== 'Resume the simulation') throw new Error(JSON.stringify(look));
+  await page.screenshot({ path: join(shots, 'controls-paused.png') });
+  const changesPaused = await ledChanges(1200);
+  if (changesPaused !== 0) throw new Error(`LED changed ${changesPaused} times while paused`);
+  if (await simSeconds() !== pausedAt) throw new Error('time moved while paused');
+
+  // Resume carries on from the same instant: no jump for the 1.2 s spent paused.
+  await page.click('#pause');
+  await statusStarts('Running · resumed');
+  await wait(1000);
+  const resumed = await simSeconds();
+  if (!(resumed > pausedAt + 0.7 && resumed < pausedAt + 1.5)) throw new Error(`1 s after resuming, time went ${pausedAt} → ${resumed}`);
+  if (await ledChanges(1100) < 1) throw new Error('LED does not blink after resuming');
+
+  // Ctrl+. pauses and resumes.
+  await page.keyboard.press('Control+.');
+  await until(() => document.getElementById('sim-speed').textContent === 'Paused');
+  await page.keyboard.press('Control+.');
+  await until(() => document.getElementById('sim-speed').textContent !== 'Paused');
+
+  // Reset: time starts again from 0, setup() prints again, nothing is compiled.
+  const beforeReset = await simSeconds();
+  await page.click('#reset');
+  await statusStarts('Reset · the sketch starts again');
+  await wait(400);
+  const afterReset = await simSeconds();
+  if (!(beforeReset > 2 && afterReset < 0.9)) throw new Error(`time ${beforeReset} → ${afterReset} after Reset`);
+  if (await serialStarts() !== 2) throw new Error(`"Blink started" printed ${await serialStarts()} times`);
+  if (await ledChanges(1100) < 1) throw new Error('LED does not blink after Reset');
+
+  // Ctrl+Shift+. resets too.
+  await wait(600);
+  await page.keyboard.press('Control+Shift+.');
+  await until(() => document.getElementById('serial').textContent.split('Blink started').length - 1 === 3);
+
+  // The Uno's own reset button: the Arduino halts while it is held and starts again on release.
+  await wait(800);
+  const box = await page.locator('#parts wokwi-arduino-uno #reset-button').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await statusStarts('Reset button held');
+  const held = await simSeconds();
+  await wait(500);
+  if (await simSeconds() !== held) throw new Error('time moved while the reset button was held');
+  await page.mouse.up();
+  await statusStarts('Reset · the sketch starts again');
+  await wait(400);
+  if (!(await simSeconds() < 0.9)) throw new Error('the board reset button did not start the sketch again');
+  if (await serialStarts() !== 4) throw new Error(`"Blink started" printed ${await serialStarts()} times`);
+
+  // Code edited since Run: Reset says it still runs the code from when Run was pressed.
+  const editInsert = '// edited\n';
+  await page.evaluate((text) => document.querySelector('#editor .cm-content').cmTile.root.view.dispatch({ changes: { from: 0, insert: text } }), editInsert);
+  await page.click('#reset');
+  await statusStarts('Reset · still the code and circuit from when you pressed Run');
+  await page.evaluate((n) => document.querySelector('#editor .cm-content').cmTile.root.view.dispatch({ changes: { from: 0, to: n } }), editInsert.length);
+
+  // Stop: Pause and Reset go away.
+  await page.click('#run');
+  await statusStarts('Stopped at');
+  const gone = await page.evaluate(() => [document.getElementById('pause').hidden, document.getElementById('reset').hidden]);
+  if (!gone.every(Boolean)) throw new Error('Pause and Reset should hide after Stop');
+  return `paused at ${pausedAt.toFixed(3)} s (LED and time frozen for 1.2 s), resumed to ${resumed.toFixed(3)} s; Reset, Ctrl+Shift+. and the Uno's button each restarted setup()`;
 });
 
 // ---------------------------------------------------------------- Blink: code editing

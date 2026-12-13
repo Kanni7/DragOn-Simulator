@@ -1,7 +1,7 @@
 // Compiles every example and an empty sketch for each board once, into the
-// online compiler's build folder (server/compile-service.mjs), so its first
+// online compiler's build folder (backend/server/compile-service.mjs), so its first
 // compiles reuse the built Arduino core and libraries. Run while building the
-// container image (compiler/Dockerfile), after npm run setup:arduino.
+// container image (backend/Dockerfile), after npm run setup:arduino.
 //
 // Uses no npm packages: the image has only Node, arduino-cli and these files.
 
@@ -9,10 +9,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileSketch } from '../server/compile.mjs';
 import { listProjects, loadProject, projectLibraries } from '../server/projects.mjs';
-import { BOARD_KEYS, newSketch } from '../web/catalog.mjs';
+import { BOARD_KEYS, newSketch } from '../../frontend/web/catalog.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const workDir = join(root, '.cache', 'service');   // as in server/compile-service.mjs
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const workDir = join(root, '.cache', 'service');   // as in backend/server/compile-service.mjs
 const SOURCE = /\.(ino|h|hpp|c|cpp)$/;
 
 const jobs = ['uno', 'nano', 'mega'].map((board) => ({ label: `new sketch (${board})`, board, fakeRamSize: 0, files: { 'sketch.ino': newSketch() }, libraries: [] }));

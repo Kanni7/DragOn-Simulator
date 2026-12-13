@@ -17,15 +17,36 @@ export function fakeRamSize(boardPart) {
   return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 0xfe00) : 0;
 }
 
+// The board's reset button: the same firmware starts again from the beginning, in the same
+// circuit, without compiling again. As on a real board the chip's EEPROM keeps its contents,
+// and so do parts with memory of their own (the DS1307's clock and RAM, the microSD card);
+// every other part starts afresh. Stops `sim` and returns the new Simulation.
+export function resetSimulation(sim) {
+  sim.stop();
+  const next = new Simulation({ ...sim.options, eeprom: sim.mcu.eepromBackend.memory });
+  for (const [id, model] of next.parts) {
+    const before = sim.parts.get(id);
+    if (before?.type === model.type) model.keepFrom?.(before);
+  }
+  return next;
+}
+
 export class Simulation {
   // sdFiles: { files: [{ path, data: Uint8Array }], dirs: [...] } for microSD cards in the diagram.
-  constructor({ hex, diagram, onSerial, onLedChange, onPinChange, rtcStartTime, sdFiles } = {}) {
+  // eeprom: EEPROM contents to start with (default: erased, all 0xFF).
+  constructor(options = {}) {
+    const { hex, diagram, onSerial, onLedChange, onPinChange, rtcStartTime, sdFiles, eeprom } = options;
+    this.options = { hex, onSerial, onLedChange, onPinChange, rtcStartTime, sdFiles };   // for resetSimulation(); setDiagram() adds the diagram
     const boardPart = (diagram?.parts ?? []).find((p) => BOARDS[p?.type]);
     this.boardType = boardPart?.type ?? 'wokwi-arduino-uno';
     this.boardDef = BOARDS[this.boardType];
     this.fakeRamBytes = fakeRamSize(boardPart);
     this.sdFiles = sdFiles;
     this.mcu = new AvrMcu(hex, { mcu: this.boardDef.mcu, clockHz: this.boardDef.clockHz, fakeRamBytes: this.fakeRamBytes });
+    if (eeprom) {
+      const memory = this.mcu.eepromBackend.memory;
+      memory.set(eeprom.subarray(0, memory.length));
+    }
     this.clockHz = this.boardDef.clockHz;
     this.cpu = this.mcu.cpu;
     this.stopped = false;
@@ -79,6 +100,8 @@ export class Simulation {
   // ---------- circuit construction ----------
 
   setDiagram(diagram) {
+    // A copy: editing the circuit during a run must not change what a reset starts again.
+    this.options.diagram = structuredClone(diagram);
     const { board, byId, connections, warnings } = parseDiagram(diagram);
     const net = new Netlist();
     this.boardId = board?.id ?? 'board';

@@ -4,8 +4,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compileSketch } from '../server/compile.mjs';
-import { Simulation } from '../src/sim/simulation.mjs';
+import { compileSketch } from '../backend/server/compile.mjs';
+import { Simulation } from '../frontend/src/sim/simulation.mjs';
 import { workDir, runUntil } from './helpers.mjs';
 
 const UNO = { type: 'wokwi-arduino-uno', id: 'uno', top: 0, left: 0, attrs: {} };

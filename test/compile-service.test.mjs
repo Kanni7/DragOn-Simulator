@@ -1,4 +1,4 @@
-// The online compiler (server/compile-service.mjs), started as its own process
+// The online compiler (backend/server/compile-service.mjs), started as its own process
 // the way Render runs it: health check, which pages may call it from a browser,
 // real compiles, and the limits that protect it on the open internet.
 
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { keepCompilerEnv } from '../server/clean-env.mjs';
+import { keepCompilerEnv } from '../backend/server/clean-env.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ALLOWED = 'http://allowed.example';
@@ -22,7 +22,7 @@ const freePort = () => new Promise((resolve) => {
 
 async function startService(t, env) {
   const port = await freePort();
-  const child = spawn(process.execPath, ['server/compile-service.mjs'], {
+  const child = spawn(process.execPath, ['backend/server/compile-service.mjs'], {
     cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), ALLOWED_ORIGINS: ALLOWED, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(() => child.kill());

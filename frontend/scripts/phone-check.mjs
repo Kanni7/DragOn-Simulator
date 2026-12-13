@@ -105,6 +105,29 @@ async function phonePage(device) {
     return `${label.trim()} → ${await p.status()}`;
   });
 
+  await check('While running, Pause and Reset sit in the circuit toolbar; taps pause, resume and reset', async () => {
+    await page.tap('#phone-run');
+    await p.until(() => document.getElementById('phone-run').classList.contains('running'));
+    const rects = await page.evaluate(() => Object.fromEntries(['pause', 'reset', 'add', 'more', 'sim-info']
+      .map((id) => [id, document.getElementById(id).getBoundingClientRect().toJSON()])));
+    const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    if (rects.pause.width === 0 || rects.reset.width === 0) throw new Error('Pause / Reset not shown');
+    if (overlaps(rects.more, rects['sim-info'])) throw new Error(`⋮ overlaps the time: ${JSON.stringify(rects)}`);
+    await page.tap('#pause');
+    await p.until(() => document.getElementById('sim-speed').textContent === 'Paused');
+    const paused = await p.status();
+    await page.tap('#pause');
+    await p.until(() => document.getElementById('sim-speed').textContent !== 'Paused');
+    await page.tap('#reset');
+    await p.until(() => document.getElementById('phone-status').textContent.startsWith('Reset'));
+    const reset = await p.status();
+    await page.tap('#phone-run');
+    await p.until(() => !document.getElementById('phone-run').classList.contains('running'));
+    const hidden = await page.evaluate(() => document.getElementById('pause').hidden && document.getElementById('reset').hidden);
+    if (!hidden) throw new Error('Pause / Reset still shown after Stop');
+    return `"${paused}" → resumed → "${reset}" → stopped`;
+  });
+
   await check('One finger on empty space pans; two fingers pinch to zoom around them', async () => {
     const box = await page.locator('#canvas').boundingBox();
     const transform = () => page.evaluate(() => getComputedStyle(document.getElementById('world')).transform);
@@ -249,6 +272,16 @@ for (const [name, viewport, phone] of [
     if (m.bar !== phone) throw new Error(`phone bar ${m.bar}`);
     if (m.select > m.w) throw new Error(`project drop-down cut off at ${m.select}px`);
   });
+  if (viewport.width <= 380) {
+    await check(`${name}: while running, the circuit buttons and the time don't overlap`, async () => {
+      await page.tap('#phone-run');
+      await page.waitForFunction(() => !document.getElementById('sim-info').hidden, null, { timeout: 20000 });
+      const r = await page.evaluate(() => ['more', 'sim-info'].map((id) => document.getElementById(id).getBoundingClientRect().toJSON()));
+      await page.tap('#phone-run');
+      if (r[0].left < r[1].right && r[1].left < r[0].right && r[0].top < r[1].bottom && r[1].top < r[0].bottom) throw new Error(JSON.stringify(r));
+      return `⋮ ends at ${Math.round(r[0].right)}px; the time is below, from ${Math.round(r[1].top)}px`;
+    });
+  }
   await context.close();
 }
 

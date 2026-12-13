@@ -1,13 +1,13 @@
 // Calculator, Breakout & Icon editor (Left Coast lilOS on an Arduino Mega with a
 // 2.8" ILI9341 + FT6206 cap-touch display and a microSD card). The sketch is a
-// port to the current Left Coast libraries; see projects/calculator-breakout/README.md.
+// port to the current Left Coast libraries; see backend/projects/calculator-breakout/README.md.
 // Coordinates below are screen pixels (240 x 320, portrait).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildProject, start, runUntil } from './helpers.mjs';
-import { buildSdImage } from '../src/sim/fat.mjs';
-import { loadSdCard } from '../server/projects.mjs';
+import { buildSdImage } from '../frontend/src/sim/fat.mjs';
+import { loadSdCard } from '../backend/server/projects.mjs';
 
 const ICON_Y = 302;                      // centre of the home screen's bottom icon bar
 const APPS = { calc: 60, breakout: 120, iconEdit: 180 };

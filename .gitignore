@@ -1,7 +1,7 @@
 node_modules/
-web/dist/
+frontend/web/dist/
 .cache/
 # Projects made in the sandbox (yours, not part of the simulator)
-my-projects/
+backend/my-projects/
 # The online demo, built by npm run build:static
-site/
+frontend/site/

@@ -22,7 +22,7 @@ import { compileSketch, findArduinoCli, FQBN } from './compile.mjs';
 import { keepCompilerEnv } from './clean-env.mjs';
 import { projectLibraries } from './projects.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 // The same folder as scripts/warm-compiler.mjs, which builds every example once into it.
 const SERVICE_WORK_DIR = join(root, '.cache', 'service');
 

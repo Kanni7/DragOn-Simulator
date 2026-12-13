@@ -1,4 +1,4 @@
-// Checks the online demo (site/, from npm run build:static) in a headless
+// Checks the online demo (frontend/site/, from npm run build:static) in a headless
 // browser, served as a static host such as Vercel serves it: examples run from
 // firmware built in advance, new projects are kept in the browser and their
 // starter code runs. Changed code says that compiling needs the local version,
@@ -8,7 +8,7 @@
 //   npm run build:static && npm run check:static
 //
 // With a local online compiler (PowerShell):
-//   $env:ALLOWED_ORIGINS='http://127.0.0.1:5180'; $env:PORT=5181; node server/compile-service.mjs
+//   $env:ALLOWED_ORIGINS='http://127.0.0.1:5180'; $env:PORT=5181; node backend/server/compile-service.mjs
 //   $env:COMPILE_URL='http://127.0.0.1:5181'; npm run build:static
 //   $env:STATIC_PORT=5180; npm run check:static
 

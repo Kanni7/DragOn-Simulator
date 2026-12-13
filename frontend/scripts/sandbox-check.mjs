@@ -4,8 +4,8 @@
 // while running, edits part properties, checks the project was saved, copies
 // an example and deletes the test projects again.
 //
-// Start the server first. To keep test projects out of your own my-projects/ (PowerShell):
-//   $env:REL_MY_PROJECTS = "$env:TEMP\rel-sandbox-check"; $env:PORT = 5176; node server/server.mjs
+// Start the server first. To keep test projects out of your own backend/my-projects/ (PowerShell):
+//   $env:REL_MY_PROJECTS = "$env:TEMP\rel-sandbox-check"; $env:PORT = 5176; node backend/server/server.mjs
 //   $env:BASE_URL = 'http://127.0.0.1:5176'; npm run check:sandbox
 // Screenshots go to SHOTS_DIR (default: docs/screenshots).
 
@@ -14,7 +14,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5175';
 const shots = process.env.SHOTS_DIR ?? join(root, 'docs', 'screenshots');
 await mkdir(shots, { recursive: true });

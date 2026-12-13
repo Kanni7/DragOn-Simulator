@@ -6,7 +6,7 @@ import '@wokwi/elements';
 import './elements/hc595-element.mjs';
 import './elements/modules.mjs';
 import { fontA00 } from '@wokwi/elements/dist/esm/lcd1602-font-a00.js';
-import { Simulation, fakeRamSize } from '../src/sim/simulation.mjs';
+import { Simulation, fakeRamSize, resetSimulation } from '../src/sim/simulation.mjs';
 import { BOARDS, boardPinNames } from '../src/sim/boards.mjs';
 import { RealtimeLoop } from '../src/sim/realtime.mjs';
 import { parseDiagram } from '../src/sim/diagram.mjs';
@@ -25,7 +25,7 @@ const ui = {
   editor: $('editor'), libraries: $('libraries'), blocks: $('blocks'),
   simView: $('sim-view'), description: $('description'),
   canvas: $('canvas'), world: $('world'), parts: $('parts'), wires: $('wires'), pins: $('pins'),
-  run: $('run'), add: $('add'), more: $('more'), addMenu: $('add-menu'), moreMenu: $('more-menu'),
+  run: $('run'), pause: $('pause'), reset: $('reset'), add: $('add'), more: $('more'), addMenu: $('add-menu'), moreMenu: $('more-menu'),
   simInfo: $('sim-info'), simTime: $('sim-time'), simSpeed: $('sim-speed'), overlay: $('overlay'),
   warnings: $('warnings'),
   monitor: $('monitor'), monitorTitle: $('monitor-title'), monitorClear: $('monitor-clear'), monitorClose: $('monitor-close'),
@@ -776,11 +776,18 @@ function toggleMenu(menu) {
   const open = menu.hidden;
   closeMenus(menu);
   menu.hidden = !open;
+  if (menu === ui.moreMenu && open) placeUnder(menu, ui.more);
   if (menu === ui.addMenu && open) {
     ui.partsSearch.value = '';
     renderPalette();
     if (!coarse.matches) ui.partsSearch.focus();   // a touch keyboard would hide the list
   }
+}
+
+// Under its button, inside the canvas (Pause and Reset move the buttons along while a simulation runs).
+function placeUnder(menu, button) {
+  const room = ui.canvas.clientWidth - button.parentElement.offsetLeft - menu.offsetWidth - 8;
+  menu.style.left = `${Math.max(0, Math.min(button.offsetLeft, room))}px`;
 }
 
 document.addEventListener('pointerdown', (e) => {
@@ -1771,6 +1778,9 @@ function attachInput(el, part) {
     el.addEventListener('input', () => sim?.input(part.id, { type: 'move', x: el.xValue, y: el.yValue }));
     el.addEventListener('button-press', () => sim?.input(part.id, { type: 'press' }));
     el.addEventListener('button-release', () => sim?.input(part.id, { type: 'release' }));
+  } else if (BOARDS[part.type]) {
+    el.addEventListener('button-press', (e) => { if (e.detail === 'reset') holdReset(); });
+    el.addEventListener('button-release', (e) => { if (e.detail === 'reset') releaseReset(); });
   }
 }
 
@@ -1861,6 +1871,8 @@ const isTyping = (e) => e.target instanceof HTMLTextAreaElement || e.target inst
 
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); toggleRun(); return; }
+  // Ctrl+. pauses / resumes, Ctrl+Shift+. resets (by key position: Shift+. is ">" on many layouts).
+  if ((e.ctrlKey || e.metaKey) && e.code === 'Period' && sim) { e.preventDefault(); if (e.shiftKey) resetRun(); else togglePause(); return; }
   if (e.key === 'Escape') { closeMenus(); if (wiringFrom) cancelWire(); else select(null); return; }
   if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('#blocks, .blocklyWidgetDiv, .blocklyDropDownDiv') && !sim) return;
@@ -2196,7 +2208,16 @@ ui.serialInput.addEventListener('keydown', (e) => {
   ui.serialInput.value = '';
 });
 
-// ---------------------------------------------------------------- run / stop
+// ---------------------------------------------------------------- run / pause / reset / stop
+
+// What Reset starts again: the code and circuit as they were when Run was pressed.
+let runSnapshot = null;    // { files, circuit } (JSON) of the current run
+let speedText = '100%';
+let resetHeld = false;     // the board's own reset button is held down
+
+const sourceFiles = () => Object.fromEntries(Object.entries(project.files).filter(([name]) => SOURCE_FILE.test(name)));
+// The circuit as the simulation sees it: part positions and wire routes don't matter.
+const circuitKey = (d) => JSON.stringify([d?.parts?.map((p) => [p.id, p.type, p.attrs ?? {}]), d?.connections?.map((c) => [c[0], c[1]])]);
 
 function setRunButton(state) {
   blocksEditor?.setRunning(state);
@@ -2211,6 +2232,19 @@ function setRunButton(state) {
   ui.run.setAttribute('aria-label', label);
   ui.phoneRun.setAttribute('aria-label', label);
   ui.phoneRun.querySelector('.phone-run-label').textContent = state === 'running' ? 'Stop' : state === 'busy' ? 'Compiling' : 'Run';
+  ui.pause.hidden = state !== 'running';
+  ui.reset.hidden = state !== 'running';
+}
+
+// Pause button and speed readout: "Paused", or the speed measured while running.
+function showPaused() {
+  const paused = !!loop?.paused;
+  ui.pause.classList.toggle('paused', paused);
+  const label = paused ? 'Resume the simulation' : 'Pause the simulation';
+  ui.pause.title = `${label} (Ctrl+.)`;
+  ui.pause.setAttribute('aria-label', label);
+  ui.simSpeed.textContent = paused ? 'Paused' : speedText;
+  ui.simSpeed.classList.toggle('paused', paused);
 }
 
 function stopSimulation(message) {
@@ -2223,6 +2257,8 @@ function stopSimulation(message) {
   resetParts();
   for (const target of heldKeys.values()) target.release();
   heldKeys.clear();
+  resetHeld = false;
+  runSnapshot = null;
   ui.simInfo.hidden = true;
   hideControls();
   controlValues.clear();
@@ -2235,6 +2271,89 @@ function stopSimulation(message) {
 function toggleRun() {
   if (sim) stopSimulation('Stopped at {t} s');
   else run();
+}
+
+// Pause freezes simulated time: the circuit keeps showing what it showed. Resume carries on from there.
+function togglePause() {
+  if (!sim || !loop) return;
+  if (loop.paused) {
+    loop.resume();
+    setStatus(`Running · resumed at ${(sim.timeMs / 1000).toFixed(1)} s`, 'ok');
+  } else {
+    loop.pause();
+    sound.silence();
+    lastInfoAt = 0;
+    renderFrame();   // the time readout shows the exact moment it paused
+    setStatus(`Paused at ${(sim.timeMs / 1000).toFixed(1)} s`);
+  }
+  showPaused();
+}
+
+// Reset: the same firmware starts again from the beginning, like pressing the board's reset
+// button. Nothing is compiled: code or circuit changes made since Run need Stop and Run.
+// EEPROM, the DS1307 clock and the microSD card keep their contents (see resetSimulation).
+function resetRun() {
+  if (!sim) return;
+  resetHeld = false;
+  const changed = !!runSnapshot && (JSON.stringify(sourceFiles()) !== runSnapshot.files || circuitKey(diagram) !== runSnapshot.circuit);
+  loop?.stop();
+  loop = null;
+  try {
+    sim = resetSimulation(sim);
+  } catch (err) {
+    stopSimulation();
+    setStatus(`Could not reset: ${err.message}`, 'error');
+    return;
+  }
+  sound.silence();
+  resetParts();
+  startLoop();
+  setStatus(changed ? 'Reset · still the code and circuit from when you pressed Run: Stop and Run to use your changes'
+    : 'Reset · the sketch starts again', 'ok');
+}
+
+// The board's own reset button: the Arduino halts while it is held and starts again on release.
+function holdReset() {
+  if (!sim || resetHeld) return;
+  resetHeld = true;
+  loop?.pause();
+  sound.silence();
+  setStatus('Reset button held: the Arduino is halted');
+}
+
+function releaseReset() {
+  if (resetHeld) resetRun();
+}
+
+// Start real time on `sim`, after giving it the parts' current settings.
+function startLoop() {
+  renderWarnings(sim.warnings);
+  for (const [id, elm] of partEls) {
+    const part = diagram?.parts.find((p) => p.id === id);
+    if (/^wokwi-pushbutton/.test(elm.tagName.toLowerCase()) && elm.pressed) sim.input(id, { type: 'press' });
+    const start = part && initialInput(elm, part);
+    if (start) sim.input(id, start);
+  }
+  // Sensor settings made during this run (temperature, distance…): a reset doesn't change the room.
+  for (const [key, value] of controlValues) {
+    const cut = key.lastIndexOf(':');
+    sim.input(key.slice(0, cut), { type: key.slice(cut + 1), value });
+  }
+  loop = new RealtimeLoop(sim, {
+    onFrame: renderFrame,
+    onStats: ({ speed }) => {
+      const pct = Math.round(speed * 100);
+      speedText = `${pct}%`;
+      ui.simSpeed.classList.toggle('slow', pct < 90);
+      showPaused();
+    },
+  });
+  speedText = '100%';
+  ui.simSpeed.classList.remove('slow');
+  ui.simInfo.hidden = false;
+  setRunButton('running');
+  showPaused();
+  loop.start();
 }
 
 async function run() {
@@ -2251,7 +2370,7 @@ async function run() {
   }
   sound.unlock();   // browsers allow audio only after a click or key press
   const token = loadToken;
-  const files = Object.fromEntries(Object.entries(project.files).filter(([name]) => SOURCE_FILE.test(name)));
+  const files = sourceFiles();
   compiling = true;
   setRunButton('busy');
   ui.overlay.textContent = 'Compiling…';
@@ -2305,30 +2424,15 @@ async function run() {
     setStatus(`Could not start: ${err.message}`, 'error');
     return;
   }
-  renderWarnings(sim.warnings);
-  for (const [id, elm] of partEls) {
-    const part = diagram.parts.find((p) => p.id === id);
-    if (/^wokwi-pushbutton/.test(elm.tagName.toLowerCase()) && elm.pressed) sim.input(id, { type: 'press' });
-    const start = part && initialInput(elm, part);
-    if (start) sim.input(id, start);
-  }
-  loop = new RealtimeLoop(sim, {
-    onFrame: renderFrame,
-    onStats: ({ speed }) => {
-      const pct = Math.round(speed * 100);
-      ui.simSpeed.textContent = `${pct}%`;
-      ui.simSpeed.classList.toggle('slow', pct < 90);
-    },
-  });
-  ui.simSpeed.textContent = '100%';
-  ui.simInfo.hidden = false;
-  setRunButton('running');
-  loop.start();
+  runSnapshot = { files: JSON.stringify(files), circuit: circuitKey(diagram) };
+  startLoop();
   const took = `${((result.ms ?? 0) / 1000).toFixed(1)} s`;
   setStatus(result.precompiled ? 'Running · firmware built in advance (online version)'
     : result.online ? `Running · compiled online in ${took}` : `Running · compiled in ${took}`, 'ok');
 }
 
 ui.run.addEventListener('click', toggleRun);
+ui.pause.addEventListener('click', togglePause);
+ui.reset.addEventListener('click', resetRun);
 
 init().catch(showError);

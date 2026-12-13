@@ -3,12 +3,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Netlist } from '../src/sim/netlist.mjs';
-import { parseDiagram } from '../src/sim/diagram.mjs';
-import { loadHex } from '../src/sim/intelhex.mjs';
-import { Lcd1602 } from '../src/sim/parts/lcd1602.mjs';
-import { Ds1307 } from '../src/sim/parts/ds1307.mjs';
-import { ShiftRegister595 } from '../src/sim/parts/hc595.mjs';
+import { Netlist } from '../frontend/src/sim/netlist.mjs';
+import { parseDiagram } from '../frontend/src/sim/diagram.mjs';
+import { loadHex } from '../frontend/src/sim/intelhex.mjs';
+import { Lcd1602 } from '../frontend/src/sim/parts/lcd1602.mjs';
+import { Ds1307 } from '../frontend/src/sim/parts/ds1307.mjs';
+import { ShiftRegister595 } from '../frontend/src/sim/parts/hc595.mjs';
 
 function net(build) {
   const n = new Netlist();

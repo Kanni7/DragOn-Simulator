@@ -1,8 +1,8 @@
 // Where the page gets its projects and compiles sketches.
 //
-// - Local version (npm start): the Node server in server/ compiles with
-//   arduino-cli and keeps your projects in my-projects/ on this computer.
-// - Online demo (a static site, scripts/build-static.mjs): the example projects
+// - Local version (npm start): the Node server in backend/server/ compiles with
+//   arduino-cli and keeps your projects in backend/my-projects/ on this computer.
+// - Online demo (a static site, frontend/scripts/build-static.mjs): the example projects
 //   are plain files under /data/; there is no compiler, so a sketch runs when
 //   firmware for exactly its code was built in advance (the examples and the
 //   starter sketches, see src/firmware-key.mjs); other code is sent to the
@@ -73,8 +73,8 @@ const server = {
     if (!out.ok) throw new Error(out.log || 'Install failed');
     return out;
   },
-  where: (slug) => `my-projects/${slug}/ on this computer`,
-  trashNote: 'It is moved to my-projects/.trash/ on this computer, so it can still be recovered by hand.',
+  where: (slug) => `backend/my-projects/${slug}/ on this computer`,
+  trashNote: 'It is moved to backend/my-projects/.trash/ on this computer, so it can still be recovered by hand.',
 };
 
 // ---- online demo: static files + this browser's storage

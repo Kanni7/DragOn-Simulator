@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "buildCommand": "COMPILE_URL=${COMPILE_URL:-https://rel-simulator-compiler.onrender.com} npm run build:static",
-  "outputDirectory": "site"
+  "outputDirectory": "frontend/site"
 }

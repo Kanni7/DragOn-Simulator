@@ -1,6 +1,6 @@
 // Plays each example project the way a person would and checks what the
 // circuit shows: LEDs, tones, LCD text, servo angle, 7-segment digits.
-// The sketches are the unmodified upstream sources in projects/.
+// The sketches are the unmodified upstream sources in backend/projects/.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

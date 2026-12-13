@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compileSketch } from '../server/compile.mjs';
-import { Simulation } from '../src/sim/simulation.mjs';
-import { RealtimeLoop } from '../src/sim/realtime.mjs';
+import { compileSketch } from '../backend/server/compile.mjs';
+import { Simulation } from '../frontend/src/sim/simulation.mjs';
+import { RealtimeLoop } from '../frontend/src/sim/realtime.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const workDir = join(root, '.cache', 'test', 'blink.test');
@@ -16,8 +16,8 @@ let sketch;
 let diagram;
 
 before(async () => {
-  sketch = await readFile(join(root, 'projects', 'blink', 'blink.ino'), 'utf8');
-  diagram = JSON.parse(await readFile(join(root, 'projects', 'blink', 'diagram.json'), 'utf8'));
+  sketch = await readFile(join(root, 'backend', 'projects', 'blink', 'blink.ino'), 'utf8');
+  diagram = JSON.parse(await readFile(join(root, 'backend', 'projects', 'blink', 'diagram.json'), 'utf8'));
 });
 
 async function build(t, source) {

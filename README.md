@@ -13,7 +13,7 @@ example code. No Wokwi site code is used.
 Besides the example projects there is an **open world (sandbox)**: start a
 blank project on an Uno, Nano or Mega, add any of 40+ parts, wire them, write
 your own sketch and run it. Your projects are saved on this computer in
-`my-projects/` (see [Open world](#open-world-your-own-projects)). A project can
+`backend/my-projects/` (see [Open world](#open-world-your-own-projects)). A project can
 also be programmed by **dragging blocks** instead of typing C++: the Arduino code
 is made from the blocks and shown next to them (see [Blocks](#blocks-drag-and-drop-programming)).
 
@@ -31,7 +31,7 @@ is made from the blocks and shown next to them (see [Blocks](#blocks-drag-and-dr
 | 32x32 LED Matrix Tunnel | Mega 2560, 4× MAX7219 4-unit matrix modules (16 MAX7219s) | Wokwi project zip; sutaburosu (licence not stated) |
 | Pong | Nano, 128x64 SSD1306 I2C OLED, 2 buttons, buzzer + resistor | Wokwi project zip; Maverick, based on eholk's Arduino Pong (licence not stated) |
 | Dino Game | Uno, 128x64 I2C OLED (U8glib SH1106 driver), TM1637 4-digit display, KY-040 encoder, buzzer | Wokwi project zip; Ishani and Arijit Sengupta; `TM1637Display` by avishorp, LGPL-2.1 |
-| Calculator, Breakout & Icon editor | Mega 2560 (65 KB "fake RAM"), 2.8" ILI9341 TFT + FT6206 cap-touch, microSD card, buzzer | Wokwi project zip; Jim Lee (Left Coast) lilOS, apps and icons, MIT. Sketch ported to the current Left Coast libraries ([details](projects/calculator-breakout/README.md)) |
+| Calculator, Breakout & Icon editor | Mega 2560 (65 KB "fake RAM"), 2.8" ILI9341 TFT + FT6206 cap-touch, microSD card, buzzer | Wokwi project zip; Jim Lee (Left Coast) lilOS, apps and icons, MIT. Sketch ported to the current Left Coast libraries ([details](backend/projects/calculator-breakout/README.md)) |
 | Blink | Uno, LED | own example |
 
 The sketch files are byte-for-byte the upstream files, with one exception:
@@ -46,6 +46,33 @@ supplied. Simon, Alarm Clock and 32 Servos use the original `diagram.json` from 
 Wokwi project zips Kanishk supplied (`WS3-DragOn-Simulator/reference/Wokwi/`), so the circuits are laid out and wired
 exactly as on the site. The only change: the Alarm Clock's three buttons got keyboard
 keys (`"key": "h"`, `"m"`, `"a"`), which the original file doesn't have.
+
+## Folders
+
+The code is split into a **frontend** (what runs in the browser) and a **backend** (what compiles
+sketches and serves the projects). One `package.json` at the top installs and runs both; the
+`npm run` commands below work from this folder as before.
+
+```
+frontend/          runs in the browser
+  web/             the page: index.html, UI modules, styles; bundled to web/dist/ by npm run build
+  src/             the simulator (sim/: AVR, netlist, part models), the blocks (blocks/), the firmware fingerprint
+  scripts/         build the page and the online demo; the browser checks
+  site/            the online demo, written by npm run build:static (git-ignored)
+backend/           compiles sketches and serves the projects
+  server/          local server (server.mjs), online compiler (compile-service.mjs), arduino-cli wrapper
+  scripts/         set up arduino-cli, build the online demo's firmware, warm the compiler image
+  projects/        the example projects
+  prebuilt/        firmware built in advance for the online demo
+  my-projects/     your own sandbox projects (git-ignored)
+  Dockerfile       the online compiler's image (Render)
+test/              node tests: compile with the backend, run on the frontend's simulator
+docs/              screenshots and the comparison page
+```
+
+The two halves share a little code: the backend's scripts use `frontend/web/catalog.mjs` (boards
+and the new-project sketch) and `frontend/src/` (blocks → code, the firmware fingerprint), and the
+static build reads the example projects through `backend/server/projects.mjs`.
 
 ## Setup (Windows)
 
@@ -66,7 +93,7 @@ Adafruit ILI9341 1.7.1, Adafruit SSD1306 2.5.18, Keypad 3.1.1, LiquidCrystal 1.0
 RTClib 2.1.4, SD 1.3.0, Servo 1.3.0, SevSeg 3.7.0, U8glib 1.19.1; and for the
 sandbox's parts: LiquidCrystal I2C 1.1.2, DHT sensor library 1.4.7, Adafruit
 Unified Sensor 1.1.15, Adafruit NeoPixel 1.15.6. The Calculator
-project also brings its own Left Coast libraries in `projects/calculator-breakout/libraries/`.
+project also brings its own Left Coast libraries in `backend/projects/calculator-breakout/libraries/`.
 
 ## Run
 
@@ -89,7 +116,18 @@ an edited file's tab shows a dot.
 **Right: the simulation.**
 
 - ▶ (or Ctrl+Enter) compiles and starts; it turns into ■ to stop. The
-  simulated time and speed show at the top right.
+  simulated time and speed (100% = real time) show at the top right.
+- While it runs, two more buttons appear next to ■:
+  - **⏸ Pause** (Ctrl+.) freezes simulated time; the circuit keeps showing what it
+    showed and the speed reads *Paused*. The same button (now ▶) resumes from the
+    same instant, without catching up on the time spent paused. Clicks, keys and
+    serial input made while paused reach the sketch when it resumes.
+  - **↻ Reset** (Ctrl+Shift+.) starts the sketch again from `setup()`, like the
+    board's reset button, without compiling. The board's own reset button on the
+    canvas does the same: the Arduino halts while it is held and starts on release.
+    As on a real board, the EEPROM keeps its contents, and so do the DS1307 (time
+    and RAM) and the microSD card. Other parts start afresh. Reset runs the code
+    and circuit from when ▶ was pressed; to use later changes, stop and run.
 - Click buttons and keypad keys, or use the keyboard: Simon `1`–`4`, the
   Safe's keypad keys `0`–`9 A`–`D * #`, the Alarm Clock `H`, `M`, `A`
   (also listed in the **Description** tab).
@@ -97,18 +135,19 @@ an edited file's tab shows a dot.
   Breakout & Icon editor project).
 - The serial monitor opens when the sketch prints. Type a line and press Enter
   to send it to the Arduino. Compile errors show in the same panel.
-- ⋮ menu: serial monitor, mute, fit circuit to view, restart.
+- ⋮ menu: serial monitor, mute, fit circuit to view, restart (compiles again and runs).
 - Circuit editing (while stopped): drag parts, drag the background to pan,
   wheel to zoom; **+** adds a part; click a pin, then another pin, to add a
   wire (Esc cancels); click a part or wire and press **Delete**; **R** rotates
   the selected part. Every change is written into `diagram.json`.
 - **Description** shows the project's details and README.
-- The DS1307 starts at your computer's time. EEPROM starts blank (0xFF) on every run.
+- The DS1307 starts at your computer's time. EEPROM starts blank (0xFF) on every run (▶), and keeps
+  its contents on Reset.
 
 **On a phone** (screens up to 760 px wide, e.g. the online version on a phone or an iPad mini held
 upright) the page shows one pane at a time. A bar at the bottom holds the status line, **Code** (or
 **Blocks**), a big **Run**/**Stop** button and **Circuit**. Run switches to the circuit, where the
-Serial Monitor and compile errors are. On the circuit, one finger drags a part or pans the view
+Serial Monitor and compile errors are, and where Pause and Reset sit with ＋ and ⋮ while it runs. On the circuit, one finger drags a part or pans the view
 (on empty space), and two fingers pinch to zoom. To wire, tap a pin, then another: a tap lands on the
 nearest pin within about 14 screen pixels. Zoom in first where pins are close together; you can pan or
 pinch while wiring, and a tap on empty space cancels it. A selected part's properties, and a
@@ -142,14 +181,14 @@ board and an empty sketch; a blocks project is described in [Blocks](#blocks-dra
   switches work with the mouse. **Click a sensor while it runs** (light,
   temperature, DHT22, distance, PIR motion, tilt) to change what it measures with
   a slider or button.
-- **Saving** is automatic: each project is a folder in `my-projects/<name>/`
+- **Saving** is automatic: each project is a folder in `backend/my-projects/<name>/`
   (`sketch.ino`, `diagram.json`, `project.json`, any extra files). A dot on a tab
   means "not saved yet"; Ctrl+S saves at once. ▾ also has *Rename*, *Duplicate*
-  and *Delete* (moved to `my-projects/.trash/`, not erased).
+  and *Delete* (moved to `backend/my-projects/.trash/`, not erased).
 - Any **example** can be kept as your own: ▾ → *Save a copy to My projects*.
   (The Calculator's own `libraries/` folder and SD card files are not copied.)
 
-`my-projects/` is git-ignored: your sketches are not part of the simulator's
+`backend/my-projects/` is git-ignored: your sketches are not part of the simulator's
 code. Set `REL_MY_PROJECTS` to keep them somewhere else.
 
 ## Blocks: drag-and-drop programming
@@ -190,7 +229,7 @@ has a **Blocks** tab instead of `sketch.ino`:
 | NeoPixel | set LED … to colour, set all LEDs, show, all off, brightness, NeoPixels on pin … with … LEDs, colour swatches, red/green/blue |
 | Sensors | DHT22 temperature/humidity, HC-SR04 distance in cm, read analog pin |
 
-How the code is made (`src/blocks/generator.mjs`): pin blocks add their own
+How the code is made (`frontend/src/blocks/generator.mjs`): pin blocks add their own
 `pinMode()` to `setup()` (unless a "set pin as" block sets that pin), print
 blocks add `Serial.begin(9600)`, and the Servo, LCD, NeoPixel and DHT blocks add
 their `#include`, object and `begin()` call once. Blockly variables have no type,
@@ -217,7 +256,7 @@ Every module checks its own VCC/GND wiring: an unpowered sensor drives nothing.
 ## Online demo (Vercel)
 
 The same page can be published as a static website: `vercel.json` makes Vercel
-run `npm run build:static` and serve the `site/` folder it writes. A static host
+run `npm run build:static` and serve the `frontend/site/` folder it writes. A static host
 has no Arduino compiler (arduino-cli and its AVR toolchain need ~280 MB, more
 than a Vercel function may hold). Code that was not built in advance is sent to
 the **online compiler** (next section), if the site was built with one:
@@ -225,28 +264,28 @@ the **online compiler** (next section), if the site was built with one:
 | | Local version (`npm start`) | Online version |
 |---|---|---|
 | Example projects | compiled when you press ▶ | run at once from firmware built in advance while their code is unchanged; changed code goes to the online compiler |
-| Your own projects | saved in `my-projects/` | saved in your browser (localStorage) |
+| Your own projects | saved in `backend/my-projects/` | saved in your browser (localStorage) |
 | A new project (blocks or code) | compiles anything you write | its starter code runs at once; changed code goes to the online compiler |
 | Without an online compiler | | changed code: ▶ / Launch explains that compiling needs the local version |
 | Library Manager | lists, searches and installs | lists the libraries the online compiler has |
 
 The firmware is found by a fingerprint of the board, RAM size and source files
-(`src/firmware-key.mjs`), so an unchanged copy of an example runs too.
+(`frontend/src/firmware-key.mjs`), so an unchanged copy of an example runs too.
 
 ```powershell
-npm run prebuild:firmware   # after changing an example: rebuilds prebuilt/ (needs arduino-cli); commit prebuilt/
-npm run build:static        # writes site/ (no arduino-cli needed; Vercel runs this)
-npm run check:static        # serves site/ like a static host and drives it in headless Edge
+npm run prebuild:firmware   # after changing an example: rebuilds backend/prebuilt/ (needs arduino-cli); commit backend/prebuilt/
+npm run build:static        # writes frontend/site/ (no arduino-cli needed; Vercel runs this)
+npm run check:static        # serves frontend/site/ like a static host and drives it in headless Edge
 ```
 
 `build:static` warns when an example has no firmware for its current code (run
-`prebuild:firmware` and commit `prebuilt/`).
+`prebuild:firmware` and commit `backend/prebuilt/`).
 
 ### Online compiler (Render)
 
-`server/compile-service.mjs` compiles sketches for the online version: only
+`backend/server/compile-service.mjs` compiles sketches for the online version: only
 `POST /api/compile` (the same answers as the local server) and `GET /health`.
-It runs in a Docker container (`compiler/Dockerfile`: Node 22, arduino-cli
+It runs in a Docker container (`backend/Dockerfile`: Node 22, arduino-cli
 1.6.0, the AVR core 1.8.8 and the libraries, every example compiled once while
 the image is built). `render.yaml` describes it for Render (free plan, Singapore).
 
@@ -276,14 +315,14 @@ Protection, since anyone can reach it: browsers may call it only from the pages
 in `ALLOWED_ORIGINS` (other programs can still call it); 30 compiles per address
 per 10 minutes (`RATE_LIMIT`), at most 6 waiting (`MAX_QUEUE`), 600 KB per
 request, 4 minutes per compile; it runs as an unprivileged user and arduino-cli
-gets only paths and Arduino settings from the environment (`server/clean-env.mjs`).
+gets only paths and Arduino settings from the environment (`backend/server/clean-env.mjs`).
 A sketch can make the compiler read any file the container can see, so **put no
 secrets in this service's environment or image**.
 
 Locally (PowerShell), the online version with its compiler:
 
 ```powershell
-$env:ALLOWED_ORIGINS='http://127.0.0.1:5180'; $env:PORT=5181; node server/compile-service.mjs
+$env:ALLOWED_ORIGINS='http://127.0.0.1:5180'; $env:PORT=5181; node backend/server/compile-service.mjs
 # in another terminal:
 $env:COMPILE_URL='http://127.0.0.1:5181'; npm run build:static
 $env:STATIC_PORT=5180; npm run check:static
@@ -301,12 +340,12 @@ npm run build:static && npm run check:phone    # the phone layout and touch, on 
 ```
 
 `check:sandbox` creates and deletes test projects. To keep them out of your own
-`my-projects/`, start the server with `REL_MY_PROJECTS` pointing at a temporary
-folder (see the top of `scripts/sandbox-check.mjs`).
+`backend/my-projects/`, start the server with `REL_MY_PROJECTS` pointing at a temporary
+folder (see the top of `frontend/scripts/sandbox-check.mjs`).
 
 ### Results (9 Dec 2026, Windows 11, Node 24.14, arduino-cli 1.6.0, arduino:avr 1.8.8)
 
-Headless (`npm test`): **46/46 pass**. The table lists the main checks; the projects from the Wokwi zips
+Headless (`npm test`): **53/53 pass** (13 Dec 2026, after Pause/Reset were added; 46/46 on 9 Dec). The table lists the main checks; the projects from the Wokwi zips
 (Mini Piano, LED Matrix Tunnel, Pong, Dino, 32 Servos, Mega) have their own tests in `test/featured.test.mjs`,
 `test/mega.test.mjs` and `test/projects.test.mjs`.
 
@@ -319,6 +358,7 @@ Headless (`npm test`): **46/46 pass**. The table lists the main checks; the proj
 | Alarm Clock | Display shows the RTC time (12:34); colon blinks each second; Hours/Minutes buttons change the RTC; alarm button shows ` 0FF` / ` 0n ` (SevSeg draws o as 0) and the alarm time; at 13:45 it rings 500 / 800 Hz; short press snoozes (`****`, silent); re-arming rings again; a 1.3 s press stops it |
 | Calculator, Breakout & Icon editor | Every SD-card file reads back byte-for-byte from the FAT16 image; lilOS boots to the home screen with its three icons loaded from the card; tapping the calculator icon opens it and `2 Enter 3 +` shows exactly the same pixels as `5 Enter`; Breakout's paddle follows the finger (x = 190, then 40); the icon editor opens with its toolbar and writes its working file to the card |
 | Blink | Baseline 500 ms, delay edit, rewiring, serial removal, stop |
+| Run controls (`test/controls.test.mjs`) | Pause runs no cycles and schedules no frames; resume runs only the time since resuming (5 s paused → no jump); stop/start or pause/resume before the next frame never runs two frame loops (time stays at 1×). Reset: Blink prints `Blink started` again from 0 ms and blinks at 500 ms with the circuit from when Run was pressed (later edits ignored), the old run is stopped; the Electronic Safe locked with `4321` is still locked after a reset (servo 20°) and opens with `4321`, while a fresh Run starts unlocked (EEPROM); the DS1307 reads the same time just after a reset, keeps its RAM, and its next second ticks on time; a block written to the microSD card is still there |
 | Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive; LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
 | Blocks (`test/blocks.test.mjs`) | Every toolbox block loads; the new-project blocks blink pin 13 (sampled mid-period: on, off, on, off); pin drop-downs follow the board and keep a saved pin the board lacks. A block program of variables, maths, text, loops, conditions and functions prints `55`, `3.50` (average(3, 4)), `Hi Ann`, `3`, `2`, `60000`, `3.50` (7 ÷ 2), `xxx`, `true`, `same`, `true`, `3`, `100`, `45`, `321` (counting down), a random 1–6 and `127` (map); variables are declared `float`/`String`/`bool`/`long` as expected. Button + potentiometer + PWM LED: "wait until" holds until the button is pressed, the LED's brightness follows map(767) = 191, and goes off on release. Components: servo at 45°, `Hi blocks` and `440` on the I2C LCD, NeoPixel ring LED 1 green and LED 3 (10, 20, 30), DHT22 `T=24.00 H=40.00`, HC-SR04 `D=100` (±1 cm), buzzer at 440 Hz. Each program is generated by the same code as the browser, compiled with arduino-cli and run |
 | Online compiler (`test/compile-service.test.mjs`) | The service started as its own process: `/health`; the CORS preflight is answered for the allowed page only (another page gets 403 and no CORS header); a sketch compiles to HEX with the page's CORS header; a compile error comes back with the user's file name (`my.ino:1:…: error: 'nope' was not declared`); another page, an unknown board, 700 KB and non-JSON are refused (403, 400, 413, 415); the 5th compile within the limit of 4 gets 429. arduino-cli keeps only paths and Arduino settings from the environment (tokens and service variables removed) |
@@ -339,7 +379,7 @@ Launch runs it (Terminal shows `Hello!`, the board's L LED blinks); after a page
 reload the same blocks and code come back with nothing unsaved; convert to text
 code and back. All three test projects deleted.
 
-Browser (`check:browser`): **12/12 pass**, no console errors. Checks the
+Browser (`check:browser`): **13/13 pass** (13 Dec 2026), no console errors. Checks the
 layout (tabs, dark editor with syntax colours, round ▶ + ⋮ buttons, dark
 canvas, nothing shown before Run) and the Description and Library Manager tabs.
 Simon is played with mouse clicks and then the keyboard while the score digits
@@ -349,7 +389,11 @@ is edited by typing in the editor, run with Ctrl+Enter, broken (compile error
 shown) and reset. On the canvas a part is dragged, a resistor added, wired,
 rotated and deleted (all checked in `diagram.json`). The Calculator project
 boots to its home screen, the calculator icon is tapped with the mouse and a
-digit typed on it. Switching projects stops the running one. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
+digit typed on it. Blink is paused (LED and time frozen for 1.2 s, the speed reads *Paused*),
+resumed (time carries on without a jump) and paused/resumed with Ctrl+.; Reset, Ctrl+Shift+. and the
+Uno's own reset button (held: time frozen) each print `Blink started` again from 0 s; with the code
+edited, Reset says it still runs the code from Run; Stop hides Pause and Reset; the ⋮ menu opens
+under its button. Switching projects stops the running one. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
 Online version (`check:static`): **10/10 pass** without an online compiler and
 **11/11** with one (the local compile service), no console errors, and the page
@@ -362,14 +406,16 @@ Launch runs its starter blocks (the L LED blinks); a new code project prints
 `Hello from the REL Simulator!`; after a reload both projects and the blocks come
 back; Library Manager lists 16 libraries; both projects are deleted.
 
-Phone (`check:phone`): **16/16 pass**, no console errors. Emulated iPhone 13 and Pixel 7
+Phone (`check:phone`): **18/18 pass** (13 Dec 2026), no console errors. Emulated iPhone 13 and Pixel 7
 in headless Microsoft Edge, with real touch events: the circuit fills the screen with no sideways
 scrolling; the Code tab shows the editor full width and Run there switches to the circuit and
 runs; one finger pans, a two-finger pinch zooms 0.63 → 2.65; the Description fits. In a new code
 project, ＋ opens without the keyboard, the added LED gets the bottom properties sheet, a tap 3 px
 beside its anode starts a wire, panning keeps it, a tap on pin 13 connects it, a tap on empty
 space cancels the next one, and a finger drags the LED. A new blocks project shows compact
-categories with the Code Panel closed and the tab named Blocks; Run makes the L LED blink. No page
+categories with the Code Panel closed and the tab named Blocks; Run makes the L LED blink. While
+Simon runs, Pause and Reset show in the circuit toolbar and taps pause, resume and reset it; on a
+320 px phone the time moves below the buttons instead of under ⋮. No page
 overflow at 320×568, 744×1133 (phone layout), 844×390, 800×1000 and 1366×768 (two panes).
 
 Performance: compiles take 1.5–5 s (cached per project). The browser holds
@@ -409,23 +455,23 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 
 | Path | What |
 |---|---|
-| `projects/<slug>/` | project.json, upstream sketch files, LICENSE, diagram.json (Calculator: also `libraries/` and `sdcard/`) |
-| `src/sim/simulation.mjs` | MCU + netlist + part models (shared by browser and tests) |
-| `src/sim/netlist.mjs`, `duty.mjs`, `i2c.mjs` | nets, lit-time tracking, I2C bus |
-| `src/sim/parts/` | part behaviour models (incl. `hc595.mjs`; `tft.mjs`: ILI9341 + FT6206 and the microSD card) |
-| `src/sim/fat.mjs` | FAT16 SD-card image built from a folder of files |
-| `src/sim/mcu.mjs`, `boards.mjs` | ATmega328P and ATmega2560 peripherals (Mega: timers 0-5, ports A-L, its own interrupt vectors); Uno, Nano and Mega pin maps |
-| `server/` | local HTTP server (127.0.0.1 only), project loader, arduino-cli wrapper; `my-projects.mjs` (your projects), `libraries.mjs` (Library Manager) |
-| `my-projects/` | your own sandbox projects (git-ignored) |
-| `src/sim/parts/inputs.mjs`, `outputs.mjs` | sandbox parts: potentiometers, joystick, switches, LDR, NTC, DHT22, HC-SR04, PIR, tilt; RGB LED, bar graph, NeoPixels |
-| `web/catalog.mjs` | parts palette, editable properties, live sensor controls, new-project template |
-| `src/blocks/blocks.mjs`, `generator.mjs` | the Arduino blocks, toolbox and pin lists; blocks → Arduino C++ (shared by browser and tests) |
-| `web/blocks-editor.mjs` | the blocks editor (Blockly workspace, Launch bar, Code Panel); a separate chunk in `web/dist/chunks/`, loaded only for blocks projects |
-| `web/backend.mjs` | where projects come from and how sketches compile: the local server, or (online demo) static files, firmware built in advance and the browser's storage |
-| `server/compile-service.mjs`, `clean-env.mjs`, `compiler/Dockerfile`, `render.yaml`, `scripts/warm-compiler.mjs` | the online compiler (Render) |
-| `prebuilt/`, `src/firmware-key.mjs` | firmware for the online demo (examples and starter sketches) and the fingerprint that finds it; `scripts/prebuild-firmware.mjs`, `build-static.mjs`, `vercel.json` build the demo |
-| `web/` | single-page UI: `main.mjs` (app, canvas), `editor.mjs` (CodeMirror), `markdown.mjs` (README view), `elements/` (own drawings: 74HC595, OLED, TM1637, MAX7219 matrix, ILI9341 touch display); bundled to `web/dist/app.js` by `npm run build` |
-| `test/`, `scripts/browser-check.mjs`, `sandbox-check.mjs`, `static-check.mjs` | verification |
+| `backend/projects/<slug>/` | project.json, upstream sketch files, LICENSE, diagram.json (Calculator: also `libraries/` and `sdcard/`) |
+| `frontend/src/sim/simulation.mjs` | MCU + netlist + part models (shared by browser and tests) |
+| `frontend/src/sim/netlist.mjs`, `duty.mjs`, `i2c.mjs` | nets, lit-time tracking, I2C bus |
+| `frontend/src/sim/parts/` | part behaviour models (incl. `hc595.mjs`; `tft.mjs`: ILI9341 + FT6206 and the microSD card) |
+| `frontend/src/sim/fat.mjs` | FAT16 SD-card image built from a folder of files |
+| `frontend/src/sim/mcu.mjs`, `boards.mjs` | ATmega328P and ATmega2560 peripherals (Mega: timers 0-5, ports A-L, its own interrupt vectors); Uno, Nano and Mega pin maps |
+| `backend/server/` | local HTTP server (127.0.0.1 only), project loader, arduino-cli wrapper; `my-projects.mjs` (your projects), `libraries.mjs` (Library Manager) |
+| `backend/my-projects/` | your own sandbox projects (git-ignored) |
+| `frontend/src/sim/parts/inputs.mjs`, `outputs.mjs` | sandbox parts: potentiometers, joystick, switches, LDR, NTC, DHT22, HC-SR04, PIR, tilt; RGB LED, bar graph, NeoPixels |
+| `frontend/web/catalog.mjs` | parts palette, editable properties, live sensor controls, new-project template |
+| `frontend/src/blocks/blocks.mjs`, `generator.mjs` | the Arduino blocks, toolbox and pin lists; blocks → Arduino C++ (shared by browser and tests) |
+| `frontend/web/blocks-editor.mjs` | the blocks editor (Blockly workspace, Launch bar, Code Panel); a separate chunk in `frontend/web/dist/chunks/`, loaded only for blocks projects |
+| `frontend/web/backend.mjs` | where projects come from and how sketches compile: the local server, or (online demo) static files, firmware built in advance and the browser's storage |
+| `backend/server/compile-service.mjs`, `clean-env.mjs`, `backend/Dockerfile`, `render.yaml`, `backend/scripts/warm-compiler.mjs` | the online compiler (Render) |
+| `backend/prebuilt/`, `frontend/src/firmware-key.mjs` | firmware for the online demo (examples and starter sketches) and the fingerprint that finds it; `backend/scripts/prebuild-firmware.mjs`, `frontend/scripts/build-static.mjs`, `vercel.json` build the demo |
+| `frontend/web/` | single-page UI: `main.mjs` (app, canvas), `editor.mjs` (CodeMirror), `markdown.mjs` (README view), `elements/` (own drawings: 74HC595, OLED, TM1637, MAX7219 matrix, ILI9341 touch display); bundled to `frontend/web/dist/app.js` by `npm run build` |
+| `test/`, `frontend/scripts/browser-check.mjs`, `sandbox-check.mjs`, `static-check.mjs`, `phone-check.mjs` | verification |
 
 ## Licences
 
@@ -449,7 +495,7 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 | DHT sensor library 1.4.7 | MIT (Adafruit) | compiled into sandbox sketches that include it |
 | Adafruit Unified Sensor 1.1.15 | Apache-2.0 | dependency of the DHT library |
 | Adafruit NeoPixel 1.15.6 | LGPL-3.0 | compiled into sandbox sketches that include it |
-| Blockly 13.5.1 | Apache-2.0 (Google) | block editor (bundled; its media files are copied to `web/dist/blockly-media/`) |
+| Blockly 13.5.1 | Apache-2.0 (Google) | block editor (bundled; its media files are copied to `frontend/web/dist/blockly-media/`) |
 | jsdom (via Blockly) | MIT | lets the tests run Blockly in Node; not bundled |
 | esbuild / playwright-core | MIT / Apache-2.0 | dev only |
 | arduino-cli 1.6.0 | GPL-3.0 | run as a separate program, not bundled |
@@ -466,11 +512,11 @@ before integrating, per the working guidelines.
 - New part models: SSD1306 OLED on I2C (page/column commands are accepted in every addressing mode, so the
   U8glib SH1106 driver works; like a real SSD1306 in page mode, its 2-column offset makes the last 2 columns
   wrap to the left edge), TM1637 (colon module), MAX7219 matrix (`fc16` layout only), KY-040 encoder. Their
-  drawings (`web/elements/modules.mjs`) are own artwork, not Wokwi's.
+  drawings (`frontend/web/elements/modules.mjs`) are own artwork, not Wokwi's.
 - Calculator, Breakout & Icon editor: the library snapshots the Wokwi original was built with are not
   published, so its sketch is ported to the current Left Coast libraries (changes marked `port:`), and three
   libraries carry small build fixes. Its SD card is built in memory from `sdcard/` at each Run; files the
-  sketch writes are lost when it stops. It uses Wokwi's `__fakeRamSize` (65 000 bytes of data memory on the
+  sketch writes survive a Reset but are lost when it stops. It uses Wokwi's `__fakeRamSize` (65 000 bytes of data memory on the
   Mega), which a real Mega does not have. ILI9341 display reads and multi-block SD transfers are not modelled.
 - Boards: Uno and Nano (ATmega328P), Mega 2560 (ATmega2560). On the Mega, ADC channels 8-15 (A8-A15 as analog
   inputs), USART1-3 and pin-change interrupts PCINT8-15 are not modelled yet.
@@ -490,6 +536,9 @@ before integrating, per the working guidelines.
 - Wires are routed automatically (Wokwi's hand-drawn wire bends in
   `diagram.json` are not used). Rotation is in steps of 90°.
 - Circuit edits apply on the next Run; the canvas can be edited only while stopped.
+- Reset: displays (LCD, OLED, TFT, 7-segment) go blank at once and parts other than the EEPROM, DS1307
+  and microSD card start afresh. A real display keeps its picture until the sketch clears it, and a
+  real part keeps whatever state it had. Pause has no single-step or breakpoints yet (debug tools are CTO-22).
 - Phones: checked in emulated phones (Edge's mobile emulation with touch events), not yet on a real iPhone
   or Android phone. Dragging a part from the ＋ list onto the canvas needs a mouse (a tap adds it in the
   middle of the view). Keyboard shortcuts (R, Delete, the Simon/Safe keys) need a keyboard; on a phone,

@@ -9,16 +9,16 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "build:static": "node scripts/build-static.mjs",
-    "prebuild:firmware": "node scripts/prebuild-firmware.mjs",
-    "start": "node scripts/build.mjs && node server/server.mjs",
+    "build": "node frontend/scripts/build.mjs",
+    "build:static": "node frontend/scripts/build-static.mjs",
+    "prebuild:firmware": "node backend/scripts/prebuild-firmware.mjs",
+    "start": "node frontend/scripts/build.mjs && node backend/server/server.mjs",
     "test": "node --test test/*.test.mjs",
-    "check:browser": "node scripts/browser-check.mjs",
-    "check:sandbox": "node scripts/sandbox-check.mjs",
-    "setup:arduino": "node scripts/setup-arduino.mjs",
-    "check:static": "node scripts/static-check.mjs",
-    "check:phone": "node scripts/phone-check.mjs"
+    "check:browser": "node frontend/scripts/browser-check.mjs",
+    "check:sandbox": "node frontend/scripts/sandbox-check.mjs",
+    "setup:arduino": "node backend/scripts/setup-arduino.mjs",
+    "check:static": "node frontend/scripts/static-check.mjs",
+    "check:phone": "node frontend/scripts/phone-check.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
