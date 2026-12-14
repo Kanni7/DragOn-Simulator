@@ -1,8 +1,10 @@
-// One running Arduino: the AVR emulator, the circuit, and every part model.
+// One running board: the microcontroller emulator (avr8js for the Arduino boards,
+// rp2040js for the Raspberry Pi Pico), the circuit, and every part model.
 // Has no DOM dependency, so the browser UI and the Node tests share it.
 
 import { ADCMuxInputType } from 'avr8js';
 import { AvrMcu } from './mcu.mjs';
+import { PicoMcu } from './pico.mjs';
 import { BOARDS, boardPinNames, canonicalPin } from './boards.mjs';
 import { Netlist, parseOhms } from './netlist.mjs';
 import { DutyTracker } from './duty.mjs';
@@ -23,7 +25,7 @@ export function fakeRamSize(boardPart) {
 // every other part starts afresh. Stops `sim` and returns the new Simulation.
 export function resetSimulation(sim) {
   sim.stop();
-  const next = new Simulation({ ...sim.options, eeprom: sim.mcu.eepromBackend.memory });
+  const next = new Simulation({ ...sim.options, eeprom: sim.mcu.eepromBackend?.memory });
   for (const [id, model] of next.parts) {
     const before = sim.parts.get(id);
     if (before?.type === model.type) model.keepFrom?.(before);
@@ -32,28 +34,58 @@ export function resetSimulation(sim) {
 }
 
 export class Simulation {
+  // Arduino boards: hex = the compiled sketch (Intel HEX).
+  // Pico: pico = { bootrom, firmware, program }: the RP2040 boot ROM, MicroPython's .uf2 and main.py.
   // sdFiles: { files: [{ path, data: Uint8Array }], dirs: [...] } for microSD cards in the diagram.
   // eeprom: EEPROM contents to start with (default: erased, all 0xFF).
   constructor(options = {}) {
-    const { hex, diagram, onSerial, onLedChange, onPinChange, rtcStartTime, sdFiles, eeprom } = options;
-    this.options = { hex, onSerial, onLedChange, onPinChange, rtcStartTime, sdFiles };   // for resetSimulation(); setDiagram() adds the diagram
+    const { hex, pico, diagram, onSerial, onLedChange, onPinChange, rtcStartTime, sdFiles, eeprom } = options;
+    this.options = { hex, pico, onSerial, onLedChange, onPinChange, rtcStartTime, sdFiles };   // for resetSimulation(); setDiagram() adds the diagram
     const boardPart = (diagram?.parts ?? []).find((p) => BOARDS[p?.type]);
     this.boardType = boardPart?.type ?? 'wokwi-arduino-uno';
     this.boardDef = BOARDS[this.boardType];
     this.fakeRamBytes = fakeRamSize(boardPart);
     this.sdFiles = sdFiles;
-    this.mcu = new AvrMcu(hex, { mcu: this.boardDef.mcu, clockHz: this.boardDef.clockHz, fakeRamBytes: this.fakeRamBytes });
-    if (eeprom) {
-      const memory = this.mcu.eepromBackend.memory;
-      memory.set(eeprom.subarray(0, memory.length));
-    }
     this.clockHz = this.boardDef.clockHz;
-    this.cpu = this.mcu.cpu;
     this.stopped = false;
     this.rtcStartTime = rtcStartTime;
     this.onSerial = onSerial ?? (() => {});
     this.onLedChange = onLedChange ?? (() => {});
     this.onPinChange = onPinChange ?? (() => {});
+    if (this.boardDef.mcu === 'rp2040') this.startPico(pico);
+    else this.startAvr(hex, eeprom);
+    for (const [name, port] of Object.entries(this.mcu.ports)) {
+      port.addListener(() => this.onPortChange(name));
+    }
+    this.setDiagram(diagram);
+  }
+
+  // Raspberry Pi Pico running MicroPython. Serial is the USB port; I2C and SPI parts are not connected yet.
+  startPico(pico) {
+    if (!pico?.bootrom || !pico?.firmware) throw new Error('The Pico needs its boot ROM and the MicroPython firmware');
+    this.mcu = new PicoMcu({ ...pico, onSerial: (text) => { if (!this.stopped) this.onSerial(text); } });
+    this.cpu = this.mcu.cpu;
+    this.i2c = { devices: new Map(), add() {} };
+    this.spiDevices = [];
+    this.adcNets = [];
+    // ADC0-2 read GP26-28; ADC4 is the chip's temperature sensor (27 °C gives 0.706 V).
+    const adc = this.mcu.rp2040.adc;
+    const read = adc.onADCRead;
+    adc.onADCRead = (channel) => {
+      const volts = channel === 4 ? 0.706 : this.channelVolts(channel);
+      adc.channelValues[channel] = Math.min(Math.max(Math.round((volts / 3.3) * 4095), 0), 4095);
+      read(channel);
+    };
+    this.analogNoise = Array.from({ length: 4 }, () => 0.05 + Math.random() * 0.3);
+  }
+
+  startAvr(hex, eeprom) {
+    this.mcu = new AvrMcu(hex, { mcu: this.boardDef.mcu, clockHz: this.boardDef.clockHz, fakeRamBytes: this.fakeRamBytes });
+    if (eeprom) {
+      const memory = this.mcu.eepromBackend.memory;
+      memory.set(eeprom.subarray(0, memory.length));
+    }
+    this.cpu = this.mcu.cpu;
     this.mcu.usart.onByteTransmit = (byte) => { if (!this.stopped) this.onSerial(String.fromCharCode(byte)); };
     // Text typed into the serial monitor, delivered one byte per frame time.
     this.rxQueue = [];
@@ -86,11 +118,6 @@ export class Simulation {
       const raw = Math.min(Math.max(Math.floor((volts / adc.referenceVoltage) * 1024), 0), 1023);
       this.cpu.addClockEvent(() => adc.completeADCRead(raw), adc.sampleCycles);
     };
-
-    for (const [name, port] of Object.entries(this.mcu.ports)) {
-      port.addListener(() => this.onPortChange(name));
-    }
-    this.setDiagram(diagram);
   }
 
   get timeMs() {
@@ -103,7 +130,7 @@ export class Simulation {
     // A copy: editing the circuit during a run must not change what a reset starts again.
     this.options.diagram = structuredClone(diagram);
     const { board, byId, connections, warnings } = parseDiagram(diagram);
-    const net = new Netlist();
+    const net = new Netlist({ vcc: this.boardDef.logicVolts ?? 5 });
     this.boardId = board?.id ?? 'board';
     const def = this.boardDef;
 
@@ -141,7 +168,7 @@ export class Simulation {
 
     // Fixed drivers: ground and power rails.
     for (const g of def.ground) net.setDriver(net.netOf(`${this.boardId}:${g}`), 'rail', 'low');
-    for (const p of def.power) net.setDriver(net.netOf(`${this.boardId}:${p}`), 'rail', 'high');
+    for (const p of def.power) net.setDriver(net.netOf(`${this.boardId}:${p}`), 'rail', def.powerVolts?.[p] ?? 'high');
 
     // MCU pins drive their nets and read them back as inputs.
     this.mcuPins = new Map();
@@ -208,6 +235,7 @@ export class Simulation {
       drive: (pin, level) => sim.net.setDriver(sim.net.netOf(endpoint(pin)), `part:${part.id}:${pin}`, level),
       onI2CBus: (sda, scl) => {
         const { i2c } = this.boardDef;
+        if (!i2c) return false;
         const same = (a, b) => sim.net.netOf(endpoint(a)) === sim.net.netOf(`${sim.boardId}:${b}`);
         return same(sda, i2c.sda) && same(scl, i2c.scl);
       },
@@ -226,7 +254,7 @@ export class Simulation {
       const state = this.mcu.pinState(pin.port, pin.bit);
       if (state === pin.state) continue;
       pin.state = state;
-      const driver = state === 'high' || state === 'low' ? state : state === 'pullup' ? 'pullup' : null;
+      const driver = state === 'high' || state === 'low' || state === 'pullup' || state === 'pulldown' ? state : null;
       this.net.setDriver(pin.net, 'mcu', driver);
       if (!this.stopped) this.onPinChange(pin.name, state === 'high' || state === 'low' ? state : 'input', this.timeMs);
     }
@@ -263,7 +291,12 @@ export class Simulation {
 
   // ---------- serial input ----------
 
+  // Text typed into the serial monitor. MicroPython's prompt takes Enter as a carriage return.
   serialWrite(text) {
+    if (this.boardDef.mcu === 'rp2040') {
+      if (!this.stopped) this.mcu.send(new TextEncoder().encode(text.replace(/\r?\n/g, '\r')));
+      return;
+    }
     for (const byte of new TextEncoder().encode(text)) this.rxQueue.push(byte);
     this.pumpSerial();
   }

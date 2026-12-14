@@ -80,7 +80,7 @@ const server = {
 // ---- online demo: static files + this browser's storage
 
 const STORE = 'rel-simulator:my-projects';
-const BOARD_NAMES = new Set(['uno', 'nano', 'mega']);
+const BOARD_NAMES = new Set(['uno', 'nano', 'mega', 'pico']);
 
 // The online compiler answers like the local server's /api/compile. It may be
 // asleep (free plan) or slow (little CPU), so the page says so after a few seconds.
@@ -126,7 +126,11 @@ function writeStore(all) {
 
 function checkFiles(files) {
   if (!files || typeof files !== 'object') throw new Error('No project files given.');
-  if (Object.keys(files).filter((n) => n.endsWith('.ino')).length !== 1) throw new Error('A project needs exactly one .ino file.');
+  // An Arduino project has one .ino sketch; a MicroPython one has main.py instead (as in backend/server/my-projects.mjs).
+  const sketches = Object.keys(files).filter((n) => n.endsWith('.ino')).length;
+  if ('main.py' in files ? sketches !== 0 : sketches !== 1) {
+    throw new Error('main.py' in files ? 'A MicroPython project has main.py and no .ino file.' : 'A project needs exactly one .ino file.');
+  }
   if (typeof files['diagram.json'] !== 'string') throw new Error('A project needs a diagram.json.');
   return { ...files };
 }
@@ -138,7 +142,7 @@ function cleanName(name) {
 }
 
 const slugify = (name) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'project';
-const mainOf = (files) => Object.keys(files).find((n) => n.endsWith('.ino'));
+const mainOf = (files) => Object.keys(files).find((n) => n.endsWith('.ino')) ?? ('main.py' in files ? 'main.py' : undefined);
 
 const browser = {
   listProjects: () => getJson('/data/projects.json'),

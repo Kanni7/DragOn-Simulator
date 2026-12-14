@@ -120,14 +120,14 @@ export const wiringSpec = (type, attrs) => SPECS[type]?.(attrs) ?? null;
 function railOf(def, pin) {
   if (def.ground.includes(pin)) return 'GND';
   if (!def.power.includes(pin)) return null;
-  if (pin === '3.3V') return '3.3V';
+  if (pin === '3.3V' || pin === '3V3') return '3.3V';
   if (pin === 'VIN') return 'VIN';
   return '5V';
 }
 
 const isIoPin = (def, pin) => pin in def.pins || pin in def.analogOnly;
 const isAnalogPin = (pin) => /^A\d+$/.test(pin);
-const isResetPin = (pin) => /^RESET(\.\d+)?$/.test(pin);
+const isResetPin = (pin) => /^(RESET(\.\d+)?|RUN)$/.test(pin);
 
 // "pin 7", "A0", "5V", "GND" (header numbers dropped).
 export function pinLabel(pin) {
@@ -135,6 +135,8 @@ export function pinLabel(pin) {
 }
 
 function analogRange(def) {
+  const adc = Object.keys(def.pins).filter((p) => def.pins[p].adc !== undefined && !isAnalogPin(p));
+  if (adc.length) return `${adc[0]}–${adc.at(-1)}`;
   const max = Math.max(...boardPinNames(def).filter(isAnalogPin).map((p) => Number(p.slice(1))));
   return `A0–A${max}`;
 }
@@ -151,6 +153,12 @@ export function checkWiring(diagram) {
   const def = BOARDS[board.type];
   const B = board.id;
   const c = new Circuit();
+  // Words for messages: the logic supply pin and what to call the board.
+  const SUPPLY = def.logicVolts === 3.3 ? '3V3' : '5V';
+  const BOARD = def.mcu === 'rp2040' ? 'Pico' : 'Arduino';
+  const A_BOARD = BOARD === 'Pico' ? 'a Pico' : 'an Arduino';
+  const analogPin = (p) => isAnalogPin(p) || def.pins[p]?.adc !== undefined;
+  const readsAnalog = def.mcu === 'rp2040' ? 'ADC() only reads' : 'analogRead() only reads';
 
   // Board: every header pin; aliases are the same pin; each supply rail is one net.
   const railPins = { GND: [], '5V': [], '3.3V': [], VIN: [] };
@@ -308,11 +316,11 @@ export function checkWiring(diagram) {
       continue;
     }
     if (vcc === 'none' && gnd === 'none') {
-      add('warning', 'no-power', `${part.id} has no power: connect ${spec.power} to 5V and ${spec.ground} to GND.`, [pv, pg]);
+      add('warning', 'no-power', `${part.id} has no power: connect ${spec.power} to ${SUPPLY} and ${spec.ground} to GND.`, [pv, pg]);
       continue;
     }
-    if (vcc === 'none') add('warning', 'no-power', `${part.id} has no power: connect ${spec.power} to 5V (or 3.3V).`, [pv]);
-    if (vcc === 'ground') add('warning', 'no-power', `${part.id}: ${spec.power} goes to GND, so it has no power. Connect ${spec.power} to 5V.`, [pv]);
+    if (vcc === 'none') add('warning', 'no-power', `${part.id} has no power: connect ${spec.power} to ${SUPPLY === '5V' ? '5V (or 3.3V)' : SUPPLY}.`, [pv]);
+    if (vcc === 'ground') add('warning', 'no-power', `${part.id}: ${spec.power} goes to GND, so it has no power. Connect ${spec.power} to ${SUPPLY}.`, [pv]);
     if (gnd === 'none') add('warning', 'no-ground', `${part.id}: ${spec.ground} isn't connected. Connect it to GND.`, [pg]);
     if (gnd === 'power') add('warning', 'no-ground', `${part.id}: ${spec.ground} goes to ${powerName(at(pg))}. Connect it to GND.`, [pg]);
   }
@@ -326,7 +334,7 @@ export function checkWiring(diagram) {
     }
     for (const group of spec.anyOf ?? []) {
       if (!group.some((pin) => connected(part, pin))) {
-        add('warning', 'unconnected', `${part.id}: connect ${listOr(group)} to the Arduino${group.length > 2 ? ' (at least one)' : ''}.`, group.map((p) => `${part.id}:${p}`));
+        add('warning', 'unconnected', `${part.id}: connect ${listOr(group)} to the ${BOARD}${group.length > 2 ? ' (at least one)' : ''}.`, group.map((p) => `${part.id}:${p}`));
       }
     }
   }
@@ -375,11 +383,11 @@ export function checkWiring(diagram) {
       const com = `${part.id}:COM`;
       const s = connected(part, 'COM') ? sourcesThroughResistors(c.net(com)) : null;
       if (s && spec.common === 'cathode' && s.power && !s.gnd && !s.io) {
-        add('warning', 'led-direction', `${part.id} is a common-cathode RGB LED, but COM goes to ${powerName(at(com)) ?? '5V'}, so it never lights. Connect COM to GND, or set "common" to "anode".`, [com]);
+        add('warning', 'led-direction', `${part.id} is a common-cathode RGB LED, but COM goes to ${powerName(at(com)) ?? SUPPLY}, so it never lights. Connect COM to GND, or set "common" to "anode".`, [com]);
         continue;
       }
       if (s && spec.common === 'anode' && s.gnd && !s.power && !s.io) {
-        add('warning', 'led-direction', `${part.id} is a common-anode RGB LED, but COM goes to GND, so it never lights. Connect COM to 5V, or set "common" to "cathode".`, [com]);
+        add('warning', 'led-direction', `${part.id} is a common-anode RGB LED, but COM goes to GND, so it never lights. Connect COM to ${SUPPLY}, or set "common" to "cathode".`, [com]);
         continue;
       }
     }
@@ -391,7 +399,7 @@ export function checkWiring(diagram) {
       if (problem === 'reversed') {
         add('warning', 'led-direction', `${name} is the wrong way round: current can't flow from ${anode} to ${cathode}, so it never lights. Swap its legs (${anode} is the longer leg, the anode).`, pins);
       } else if (problem === 'both-gnd' || problem === 'both-power') {
-        add('warning', 'led-direction', `${name}: both legs go to ${problem === 'both-gnd' ? 'GND' : '5V'}, so it never lights.`, pins);
+        add('warning', 'led-direction', `${name}: both legs go to ${problem === 'both-gnd' ? 'GND' : SUPPLY}, so it never lights.`, pins);
       }
     }
     if (spec.sevenSeg) {
@@ -400,9 +408,9 @@ export function checkWiring(diagram) {
         if (!connected(part, pin)) continue;
         const s = sourcesThroughResistors(c.net(`${part.id}:${pin}`));
         if (anode && s.gnd && !s.power && !s.io) {
-          add('warning', 'led-direction', `${part.id} is a common-anode display, but ${pin} goes to GND, so its segments never light. Connect ${pin} to 5V (or an Arduino pin), or set "common" to "cathode".`, [`${part.id}:${pin}`]);
+          add('warning', 'led-direction', `${part.id} is a common-anode display, but ${pin} goes to GND, so its segments never light. Connect ${pin} to ${SUPPLY} (or ${A_BOARD} pin), or set "common" to "cathode".`, [`${part.id}:${pin}`]);
         } else if (!anode && s.power && !s.gnd && !s.io) {
-          add('warning', 'led-direction', `${part.id} is a common-cathode display, but ${pin} goes to 5V, so its segments never light. Connect ${pin} to GND (or an Arduino pin), or set "common" to "anode".`, [`${part.id}:${pin}`]);
+          add('warning', 'led-direction', `${part.id} is a common-cathode display, but ${pin} goes to ${SUPPLY}, so its segments never light. Connect ${pin} to GND (or ${A_BOARD} pin), or set "common" to "anode".`, [`${part.id}:${pin}`]);
         }
       }
     }
@@ -431,8 +439,10 @@ export function checkWiring(diagram) {
     }
   };
   const drives = (n) => n.io.size > 0 || n.outputs.length > 0;
-  // A pin or output HIGH is 5 V; so are 5V and VIN (the simulator powers the board from 5 V).
-  const highVolts = (n) => (n.rails.has('3.3V') && !n.rails.has('5V') && !n.rails.has('VIN') && !drives(n) ? 3.3 : 5);
+  // A pin or output HIGH is the board's logic supply (5 V on an Arduino, 3.3 V on a Pico); 5V and VIN are 5 V.
+  const logicVolts = def.logicVolts ?? 5;
+  const highVolts = (n) => (n.rails.has('3.3V') && !n.rails.has('5V') && !n.rails.has('VIN') && !drives(n) ? 3.3
+    : n.rails.has('5V') || n.rails.has('VIN') ? 5 : logicVolts);
   const CHANNEL = { R: 'red', G: 'green', B: 'blue' };
   for (const { part, spec } of parts) {
     if (!spec.leds || !used(part)) continue;
@@ -456,7 +466,7 @@ export function checkWiring(diagram) {
       } else if (amps < LED_DIM_AMPS) {
         add('tip', 'led-dim', `${name} will be dim: ${r} in series lets only about ${formatAmps(amps)} through it. For full brightness use 220 Ω.`, pins);
       } else if (amps > LED_MAX_AMPS) {
-        const what = drives(a.n) || drives(k.n) ? 'an LED or an Arduino pin' : 'an LED';
+        const what = drives(a.n) || drives(k.n) ? `an LED or ${A_BOARD} pin` : 'an LED';
         add('tip', 'led-current', `${name}: with only ${r} in series about ${formatAmps(amps)} flows through it: fine in the simulator, but more than ${what} should carry (20 mA). Use 220 Ω.`, pins);
       }
     }
@@ -471,7 +481,7 @@ export function checkWiring(diagram) {
       add('warning', 'shift-register', `${part.id}: OE goes to ${powerName(oe)}, which turns its outputs off. Connect OE to GND.`, [`${part.id}:OE`]);
     }
     if (connected(part, 'MR') && isGround(mr) && !isPower(mr)) {
-      add('warning', 'shift-register', `${part.id}: MR goes to GND, which keeps it cleared. Connect MR to 5V.`, [`${part.id}:MR`]);
+      add('warning', 'shift-register', `${part.id}: MR goes to GND, which keeps it cleared. Connect MR to ${SUPPLY}.`, [`${part.id}:MR`]);
     }
   }
 
@@ -480,8 +490,8 @@ export function checkWiring(diagram) {
     for (const pin of spec.analogOut ?? []) {
       const n = at(`${part.id}:${pin}`);
       const io = [...n.io];
-      if (!io.length || io.some(isAnalogPin)) continue;
-      add('warning', 'analog-pin', `${part.id}: ${pin} goes to ${list(io.map(pinLabel))}, but analogRead() only reads ${analogRange(def)}. Move it to an analog pin.`,
+      if (!io.length || io.some(analogPin)) continue;
+      add('warning', 'analog-pin', `${part.id}: ${pin} goes to ${list(io.map(pinLabel))}, but ${readsAnalog} ${analogRange(def)}. Move it to an analog pin.`,
         [`${part.id}:${pin}`, ...boardEps(c.net(`${part.id}:${pin}`), (p) => isIoPin(def, canonicalPin(def, p)))]);
     }
     for (const pin of spec.digital ?? []) {
@@ -531,7 +541,7 @@ export function checkWiring(diagram) {
     }
     const resets = boardEps(net, isResetPin);
     if (resets.length && isGround(n)) {
-      add('warning', 'reset', 'RESET is wired to GND: the Arduino stays in reset, so the sketch never runs.', [...resets, ...c.path(resets, railPins.GND)]);
+      add('warning', 'reset', `${pinLabel(resets[0].slice(resets[0].indexOf(':') + 1))} is wired to GND: the ${BOARD} stays in reset, so the ${BOARD === 'Pico' ? 'program' : 'sketch'} never runs.`, [...resets, ...c.path(resets, railPins.GND)]);
     }
   }
 

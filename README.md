@@ -5,13 +5,15 @@ the left, circuit on the right: press ▶ and play with the circuit. Click
 buttons and keypads, watch LEDs, LCDs, 7-segment displays and servos, hear the
 buzzer, and use the serial monitor. Code is compiled locally with arduino-cli.
 The firmware runs in the browser on [avr8js](https://github.com/wokwi/avr8js).
+The **Raspberry Pi Pico** runs MicroPython instead, on [rp2040js](https://github.com/wokwi/rp2040js)
+(see [Raspberry Pi Pico](#raspberry-pi-pico-micropython)).
 Nothing talks to an online service once dependencies are installed.
 
 Built only from open-source components, public datasheets and MIT-licensed
 example code. No Wokwi site code is used.
 
 Besides the example projects there is an **open world (sandbox)**: start a
-blank project on an Uno, Nano or Mega, add any of 40+ parts, wire them, write
+blank project on an Uno, Nano, Mega or Raspberry Pi Pico, add any of 40+ parts, wire them, write
 your own sketch and run it. Your projects are saved on this computer in
 `backend/my-projects/` (see [Open world](#open-world-your-own-projects)). A project can
 also be programmed by **dragging blocks** instead of typing C++: the Arduino code
@@ -32,6 +34,7 @@ is made from the blocks and shown next to them (see [Blocks](#blocks-drag-and-dr
 | Pong | Nano, 128x64 SSD1306 I2C OLED, 2 buttons, buzzer + resistor | Wokwi project zip; Maverick, based on eholk's Arduino Pong (licence not stated) |
 | Dino Game | Uno, 128x64 I2C OLED (U8glib SH1106 driver), TM1637 4-digit display, KY-040 encoder, buzzer | Wokwi project zip; Ishani and Arijit Sengupta; `TM1637Display` by avishorp, LGPL-2.1 |
 | Calculator, Breakout & Icon editor | Mega 2560 (65 KB "fake RAM"), 2.8" ILI9341 TFT + FT6206 cap-touch, microSD card, buzzer | Wokwi project zip; Jim Lee (Left Coast) lilOS, apps and icons, MIT. Sketch ported to the current Left Coast libraries ([details](backend/projects/calculator-breakout/README.md)) |
+| Pico: blink and button (MicroPython) | Raspberry Pi Pico, LED + resistor, button | own example |
 | Blink | Uno, LED | own example |
 
 The sketch files are byte-for-byte the upstream files, with one exception:
@@ -56,8 +59,9 @@ sketches and serves the projects). One `package.json` at the top installs and ru
 ```
 frontend/          runs in the browser
   web/             the page: index.html, UI modules, styles; bundled to web/dist/ by npm run build;
-                   features.html, the features & updates page (one self-contained file)
-  src/             the simulator (sim/: AVR, netlist, part models), the blocks (blocks/), the firmware fingerprint
+                   features.html, the features & updates page (one self-contained file);
+                   firmware/pico/, the Pico's MicroPython firmware and boot ROM (with their licences)
+  src/             the simulator (sim/: AVR, RP2040, netlist, part models), the blocks (blocks/), the firmware fingerprint
   scripts/         build the page and the online demo; the browser checks
   site/            the online demo, written by npm run build:static (git-ignored)
 backend/           compiles sketches and serves the projects
@@ -171,6 +175,35 @@ the page into them), and the parts list and dialogs don't pop the keyboard up. I
 categories are compact (icon over a short label) and the Code Panel opens over the blocks with the ‹ button.
 Phones held sideways and wider screens keep the two panes side by side. On any touch screen, pinch
 zoom, tap-to-wire and dragging work the same way.
+
+## Raspberry Pi Pico (MicroPython)
+
+![Pico example: the button was pressed twice, Ctrl+C stopped main.py, and a line typed at the >>> prompt turned both LEDs on](docs/screenshots/pico.png)
+
+A project on the Raspberry Pi Pico is programmed in **MicroPython**: its code is `main.py`, and
+nothing is compiled. The simulated Pico is an RP2040 on [rp2040js](https://github.com/wokwi/rp2040js)
+(MIT) running the **official MicroPython firmware** (v1.29.0) and the RP2040's boot ROM, both in
+`frontend/web/firmware/pico/`. When ▶ is pressed, the page loads the firmware (the first time
+only) and MicroPython starts. `main.py` is then typed into MicroPython's raw REPL over the Pico's
+USB serial port, the way Thonny runs a script ([`src/sim/pico.mjs`](frontend/src/sim/pico.mjs)).
+
+- The Serial Monitor shows what the program prints, and MicroPython's traceback if it fails. When
+  the program ends, MicroPython's banner and `>>>` prompt follow, as on a real Pico after `main.py`.
+  Then lines typed into the input box run as Python. **Ctrl+C** in the input box stops a running
+  program.
+- Pins: GP0–GP22 and GP26–GP28 on the header; GP25 is the Pico's own LED. A pin that is on is
+  **3.3 V**, so LED brightness and the wiring check use 3.3 V; VBUS and VSYS are 5 V. `ADC(26)`–`ADC(28)`
+  read the voltage on GP26–GP28 (a potentiometer, a light sensor), and `ADC(4)` the chip's
+  temperature sensor (about 27 °C).
+- Works: `machine.Pin` (outputs, inputs, pull-ups and pull-downs), `PWM` (an LED dims with the duty cycle), `ADC`, `time`, and parts that need only
+  digital pins or analog voltages (LEDs, buttons, switches, potentiometers, sensors with an analog
+  output). **Not yet**: I2C and SPI parts (LCD, OLED…), the I2C/SPI wiring check for the Pico,
+  NeoPixels (they need the RP2040's PIO), other `.py` files besides `main.py`, files `main.py` writes, and Blocks.
+- The Pico can't be swapped for an Arduino board in the parts list, or the other way round, because
+  the two run different code. Start a **＋ New project** with the other board.
+- Licences: MicroPython is MIT. The boot ROM is BSD-3-Clause except its floating-point routines,
+  whose licence must be settled before the Pico goes into a public build
+  (see [`frontend/web/firmware/pico/README.md`](frontend/web/firmware/pico/README.md)).
 
 ## Open world: your own projects
 

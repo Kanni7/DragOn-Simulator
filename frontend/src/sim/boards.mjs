@@ -12,6 +12,7 @@ function atmega328Pins() {
 
 const uno = {
   name: 'Arduino Uno',
+  logicVolts: 5,
   fqbn: 'arduino:avr:uno',
   mcu: 'atmega328p',
   clockHz: 16_000_000,
@@ -61,6 +62,7 @@ function megaPins() {
 
 const mega = {
   name: 'Arduino Mega 2560',
+  logicVolts: 5,
   fqbn: 'arduino:avr:mega',
   mcu: 'atmega2560',
   clockHz: 16_000_000,
@@ -76,11 +78,45 @@ const mega = {
   spi: { sck: '52', mosi: '51', miso: '50' },
 };
 
+// Raspberry Pi Pico: GPn is the RP2040's GPIO n (Raspberry Pi Pico datasheet, pinout).
+// GP25 drives the on-board LED and is not on the header; GP26-28 are ADC0-2.
+// Ground pins are numbered in header order (pins 3, 8, 13, 18, 23, 28, 38); pin 33 is AGND.
+function picoPins() {
+  const pins = {};
+  for (let i = 0; i <= 22; i++) pins[`GP${i}`] = { port: 'GPIO', bit: i };
+  pins.GP25 = { port: 'GPIO', bit: 25 };
+  for (let i = 26; i <= 28; i++) pins[`GP${i}`] = { port: 'GPIO', bit: i, adc: i - 26 };
+  return pins;
+}
+
+const pico = {
+  name: 'Raspberry Pi Pico',
+  mcu: 'rp2040',
+  language: 'micropython',
+  clockHz: 125_000_000,
+  logicVolts: 3.3,
+  pins: picoPins(),
+  aliases: {},
+  analogOnly: {},
+  ground: ['GND.1', 'GND.2', 'GND.3', 'GND.4', 'GND.5', 'GND.6', 'GND.7', 'AGND'],
+  power: ['3V3', 'VBUS', 'VSYS'],
+  // Supply voltages (other boards: every power pin is the 5 V logic supply).
+  powerVolts: { '3V3': 3.3, VBUS: 5, VSYS: 5 },
+  other: ['3V3_EN', 'RUN', 'ADC_VREF'],
+  builtinLedPin: 'GP25',
+  i2c: null,
+  spi: null,
+};
+
 export const BOARDS = {
   'wokwi-arduino-uno': uno,
   'wokwi-arduino-nano': nano,
   'wokwi-arduino-mega': mega,
+  'wokwi-pi-pico': pico,
 };
+
+// 'arduino' (C++ sketches, compiled) or 'micropython' (main.py, run by the MicroPython firmware).
+export const boardLanguage = (def) => def?.language ?? 'arduino';
 export function boardPinNames(def) {
   return [
     ...Object.keys(def.pins), ...Object.keys(def.aliases), ...Object.keys(def.analogOnly),

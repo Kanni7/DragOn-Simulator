@@ -1,5 +1,6 @@
 // The user's own sandbox projects, stored on disk in my-projects/<slug>/:
-// project.json (name, board, main file, editor), the sketch files and diagram.json;
+// project.json (name, board, main file, editor), the sketch files (or main.py for a
+// MicroPython board) and diagram.json;
 // a blocks project also has blocks.json (the blocks), from which its sketch is made.
 // Deleted projects are moved to my-projects/.trash/, never erased.
 
@@ -11,14 +12,17 @@ export const myProjectsDir = process.env.REL_MY_PROJECTS
   ?? fileURLToPath(new URL('../my-projects', import.meta.url));
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(ino|h|hpp|c|cpp)$/;
+const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(ino|h|hpp|c|cpp|py)$/;
 const EXTRA_FILES = new Set(['README.md', 'diagram.json', 'blocks.json']);
-const BOARDS = new Set(['uno', 'nano', 'mega']);
+const BOARDS = new Set(['uno', 'nano', 'mega', 'pico']);
+const MICROPYTHON_BOARDS = new Set(['pico']);   // programmed with main.py, not an Arduino sketch
 const EDITORS = new Set(['code', 'blocks']);   // write C++, or drag blocks
 const MAX_FILES = 40;
 const MAX_BYTES = 1_000_000;
 
 export const isMySlug = (slug) => typeof slug === 'string' && SLUG.test(slug);
+// The file that runs: the sketch's .ino, or main.py on a MicroPython board.
+export const mainFileOf = (files) => Object.keys(files).find((n) => n.endsWith('.ino')) ?? ('main.py' in files ? 'main.py' : undefined);
 const isFileName = (name) => FILE_NAME.test(name) || EXTRA_FILES.has(name);
 
 function cleanName(name) {
@@ -35,15 +39,26 @@ function cleanFiles(files) {
   let bytes = 0;
   const out = {};
   for (const name of names) {
-    if (!isFileName(name)) throw new Error(`Unsupported file name "${name}" (use letters, digits, _ . - and .ino/.h/.cpp/.c).`);
+    if (!isFileName(name)) throw new Error(`Unsupported file name "${name}" (use letters, digits, _ . - and .ino/.h/.cpp/.c/.py).`);
     if (typeof files[name] !== 'string') throw new Error(`File "${name}" must be text.`);
     bytes += Buffer.byteLength(files[name]);
     out[name] = files[name];
   }
   if (bytes > MAX_BYTES) throw new Error('The project is larger than 1 MB.');
-  if (names.filter((n) => n.endsWith('.ino')).length !== 1) throw new Error('A project needs exactly one .ino file.');
+  const sketches = names.filter((n) => n.endsWith('.ino')).length;
+  if ('main.py' in out ? sketches !== 0 : sketches !== 1) {
+    throw new Error('main.py' in out ? 'A MicroPython project has main.py and no .ino file.' : 'A project needs exactly one .ino file.');
+  }
   if (typeof out['diagram.json'] !== 'string') throw new Error('A project needs a diagram.json.');
   return out;
+}
+
+// A MicroPython board runs main.py; an Arduino board runs the .ino sketch.
+function checkBoardFiles(board, files) {
+  const python = 'main.py' in files;
+  if (MICROPYTHON_BOARDS.has(board) !== python) {
+    throw new Error(python ? `main.py needs a MicroPython board, not "${board}".` : `The "${board}" board runs main.py, not an Arduino sketch.`);
+  }
 }
 
 function slugify(name) {
@@ -85,7 +100,7 @@ export async function loadMyProject(slug) {
     files[name] = await readFile(join(dir, name), 'utf8');
   }
   const { 'diagram.json': diagram = '{ "version": 1, "parts": [], "connections": [] }\n', ...sources } = files;
-  return { slug, meta: { ...meta, main: Object.keys(sources).find((n) => n.endsWith('.ino')) ?? meta.main }, files: sources, diagram };
+  return { slug, meta: { ...meta, main: mainFileOf(sources) ?? meta.main }, files: sources, diagram };
 }
 
 async function writeProject(slug, meta, files) {
@@ -104,6 +119,7 @@ export async function createMyProject({ name, board, files, from, editor = 'code
   if (!BOARDS.has(board)) throw new Error(`Unknown board "${board}".`);
   if (!EDITORS.has(editor)) throw new Error(`Unknown editor "${editor}".`);
   const checked = cleanFiles(files);
+  checkBoardFiles(board, checked);
   await mkdir(myProjectsDir, { recursive: true });
   const base = slugify(cleanTitle);
   let slug = base;
@@ -112,7 +128,7 @@ export async function createMyProject({ name, board, files, from, editor = 'code
   const meta = {
     name: cleanTitle,
     board,
-    main: Object.keys(checked).find((n) => n.endsWith('.ino')),
+    main: mainFileOf(checked),
     editor,
     created: now,
     updated: now,
@@ -137,7 +153,8 @@ export async function saveMyProject(slug, { files, name, board, editor } = {}) {
     if (!EDITORS.has(editor)) throw new Error(`Unknown editor "${editor}".`);
     meta.editor = editor;
   }
-  meta.main = Object.keys(checked).find((n) => n.endsWith('.ino'));
+  checkBoardFiles(meta.board, checked);
+  meta.main = mainFileOf(checked);
   meta.updated = new Date().toISOString();
   await writeProject(slug, meta, checked);
   return { updated: meta.updated, name: meta.name, board: meta.board, editor: meta.editor ?? 'code' };

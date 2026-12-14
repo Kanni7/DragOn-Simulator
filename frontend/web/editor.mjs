@@ -1,4 +1,4 @@
-// Code editor: CodeMirror 6 with a dark theme, C++/JSON/Markdown modes,
+// Code editor: CodeMirror 6 with a dark theme, C++/Python/JSON/Markdown modes,
 // and highlighting for the Arduino API. One EditorState per file, so each
 // file keeps its own undo history and cursor.
 
@@ -10,6 +10,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree, indentUnit } from '@cod
 import { cpp } from '@codemirror/lang-cpp';
 import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
+import { python } from '@codemirror/lang-python';
 import { tags as t } from '@lezer/highlight';
 
 const MONO = 'Consolas, "Cascadia Mono", "Droid Sans Mono", "DejaVu Sans Mono", monospace';
@@ -83,6 +84,7 @@ const arduinoHighlight = ViewPlugin.fromClass(class {
 function languageFor(name) {
   if (name.endsWith('.json')) return [json()];
   if (name.endsWith('.md')) return [markdown()];
+  if (name.endsWith('.py')) return [python(), Prec.high(indentUnit.of('    '))];   // MicroPython: 4-space indents (PEP 8)
   return [cpp(), arduinoHighlight];
 }
 

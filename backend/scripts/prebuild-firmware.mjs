@@ -35,6 +35,7 @@ const jobs = [];
 for (const { slug } of await listProjects()) {
   const project = await loadProject(slug);
   const boardPart = JSON.parse(project.diagram).parts.find((p) => BOARD_KEYS[p.type]);
+  if ((BOARD_KEYS[boardPart?.type] ?? project.meta.board) === 'pico') continue;   // MicroPython: nothing to compile
   jobs.push({
     label: `example ${slug}`,
     board: BOARD_KEYS[boardPart?.type] ?? project.meta.board ?? 'uno',

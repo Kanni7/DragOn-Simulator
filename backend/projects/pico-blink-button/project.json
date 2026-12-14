@@ -1,0 +1,11 @@
+{
+  "name": "Pico: blink and button (MicroPython)",
+  "order": 98,
+  "description": "A Raspberry Pi Pico running MicroPython: its own LED and a red LED take turns, and a button on GP15 is counted.",
+  "author": "REL Simulator",
+  "license": "UNLICENSED",
+  "board": "pico",
+  "main": "main.py",
+  "libraries": [],
+  "controls": "Press ▶: MicroPython runs main.py straight away (nothing is compiled). Click the button. Ctrl+C in the Serial Monitor's input box stops the program; then type Python at the >>> prompt."
+}

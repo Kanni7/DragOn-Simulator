@@ -19,6 +19,7 @@ const jobs = ['uno', 'nano', 'mega'].map((board) => ({ label: `new sketch (${boa
 for (const { slug } of await listProjects()) {
   const project = await loadProject(slug);
   const boardPart = JSON.parse(project.diagram).parts.find((p) => BOARD_KEYS[p.type]);
+  if ((BOARD_KEYS[boardPart?.type] ?? project.meta.board) === 'pico') continue;   // MicroPython: nothing to compile
   const ram = Number(boardPart?.attrs?.__fakeRamSize);
   jobs.push({
     label: slug,

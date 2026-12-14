@@ -5,9 +5,10 @@
 import '@wokwi/elements';
 import './elements/hc595-element.mjs';
 import './elements/modules.mjs';
+import './elements/pico-element.mjs';
 import { fontA00 } from '@wokwi/elements/dist/esm/lcd1602-font-a00.js';
 import { Simulation, fakeRamSize, resetSimulation } from '../src/sim/simulation.mjs';
-import { BOARDS, boardPinNames } from '../src/sim/boards.mjs';
+import { BOARDS, boardLanguage, boardPinNames } from '../src/sim/boards.mjs';
 import { RealtimeLoop } from '../src/sim/realtime.mjs';
 import { parseDiagram } from '../src/sim/diagram.mjs';
 import { checkWiring } from '../src/sim/wiring.mjs';
@@ -45,8 +46,12 @@ const DIAGRAM_FILE = 'diagram.json';
 const LIBRARIES_TAB = '@libraries';
 const BLOCKS_TAB = '@blocks';          // the drag-and-drop editor of a blocks project
 const BLOCKS_FILE = 'blocks.json';     // its blocks; the sketch is made from them
-const SOURCE_FILE = /\.(ino|h|hpp|c|cpp)$/;
-const BOARD_NAMES = { uno: 'Arduino Uno', nano: 'Arduino Nano', mega: 'Arduino Mega 2560' };
+const SOURCE_FILE = /\.(ino|h|hpp|c|cpp|py)$/;
+// The Pico's MicroPython firmware and the RP2040 boot ROM (frontend/web/firmware/pico/README.md).
+const PICO_FIRMWARE = { firmware: 'firmware/pico/micropython-rpi-pico-v1.29.0.uf2', bootrom: 'firmware/pico/rp2040-bootrom-b1.bin', version: 'MicroPython v1.29.0' };
+const BOARD_NAMES = { uno: 'Arduino Uno', nano: 'Arduino Nano', mega: 'Arduino Mega 2560', pico: 'Raspberry Pi Pico' };
+// 'arduino' or 'micropython': what the project's board is programmed in.
+const projectLanguage = () => boardLanguage(BOARDS[BOARD_TYPES[boardKey()]]);
 const editsKey = (slug) => `rel-simulator:edits:${slug}`;
 const NEW_PROJECT = '@new';
 // Hash of a project: "#blink" for an example, "#my/<slug>" for one of the user's own.
@@ -58,6 +63,7 @@ const TAGS = {
   'wokwi-tm1637-7segment': 'rel-tm1637',
   'wokwi-max7219-matrix': 'rel-max7219-matrix',
   'board-ili9341-cap-touch': 'rel-ili9341-cap-touch',
+  'wokwi-pi-pico': 'rel-pi-pico',
 };
 
 let projects = [];
@@ -182,7 +188,7 @@ const canDeleteFile = (name) => project.kind === 'mine' && name !== project.meta
 function tabNames() {
   const files = fileOrder(project.files, project.meta.main)
     .filter((n) => n !== BLOCKS_FILE && !(usesBlocks() && n === project.meta.main));
-  return [...(usesBlocks() ? [BLOCKS_TAB] : []), ...files, LIBRARIES_TAB];
+  return [...(usesBlocks() ? [BLOCKS_TAB] : []), ...files, ...(projectLanguage() === 'arduino' ? [LIBRARIES_TAB] : [])];
 }
 const tabLabel = (name) => (name === LIBRARIES_TAB ? 'Library Manager' : name === BLOCKS_TAB ? 'Blocks' : name);
 
@@ -523,12 +529,24 @@ async function newProject() {
   const boards = radios('board', Object.entries(BOARD_NAMES));
   const editors = radios('editor', [['blocks', 'Blocks (drag and drop)'], ['code', 'Code (Arduino C++)']]);
   const hint = el('p', { className: 'muted' });
+  const pico = () => boards.querySelector('input:checked')?.value === 'pico';
   const updateHint = () => {
+    // The Pico runs MicroPython: no blocks for it yet, and the code is Python.
+    const blocks = editors.querySelector('input[value="blocks"]');
+    const code = editors.querySelector('input[value="code"]');
+    blocks.disabled = pico();
+    if (pico()) code.checked = true;
+    code.nextElementSibling.textContent = pico() ? 'Code (MicroPython)' : 'Code (Arduino C++)';
+    if (pico()) {
+      hint.textContent = `You get the Pico and a main.py that blinks its LED. Add parts with ＋, ${coarse.matches ? 'tap' : 'click'} two pins to wire them, then press ▶: MicroPython runs it straight away, nothing is compiled.`;
+      return;
+    }
     hint.textContent = editors.querySelector('input:checked').value === 'blocks'
       ? `You get the board and a "when Arduino starts / repeat forever" block that blinks pin 13. Drag blocks from the categories, add parts with ＋, then press ${phone.matches ? 'Run' : 'Launch'}.`
       : `You get an empty sketch and the board. Add parts with ＋, ${coarse.matches ? 'tap' : 'click'} two pins to wire them, then press ▶.`;
   };
   editors.addEventListener('change', updateHint);
+  boards.addEventListener('change', updateHint);
   updateHint();
   const ok = await openDialog({
     title: 'New project',
@@ -541,6 +559,12 @@ async function newProject() {
   const board = boards.querySelector('input:checked')?.value ?? 'uno';
   const choice = editors.querySelector('input:checked')?.value ?? 'blocks';
   const files = { [DIAGRAM_FILE]: formatDiagram(newDiagram(board)) };
+  if (board === 'pico') {
+    files['main.py'] = newSketch('micropython');
+    await createAndOpen({ name: name.value, board, editor: 'code', files });
+    if (phone.matches) showPane('code');
+    return;
+  }
   if (choice === 'blocks') {
     const mod = await loadBlocksModule();
     const state = mod.starterBlocks();
@@ -607,15 +631,18 @@ async function saveCopy() {
 }
 
 async function newFile() {
-  const name = el('input', { className: 'field', value: 'helpers.h', maxLength: 64 });
+  // The simulated Pico runs main.py only (other .py modules are not copied to it yet).
+  const python = projectLanguage() === 'micropython';
+  const name = el('input', { className: 'field', value: python ? 'README.md' : 'helpers.h', maxLength: 64 });
   const ok = await openDialog({
     title: 'New file', ok: 'Add',
-    body: [el('label', { className: 'field-label', textContent: 'File name (.h, .cpp, .c or README.md)' }), name],
+    body: [el('label', { className: 'field-label', textContent: python ? 'File name (README.md: the Pico runs main.py only)' : 'File name (.h, .cpp, .c or README.md)' }), name],
     focus: name,
   });
   if (!ok) return;
   const file = name.value.trim();
-  if (!/^([A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(h|hpp|c|cpp)|README\.md)$/.test(file)) { setStatus(`"${file}" is not a valid file name`, 'error'); return; }
+  const valid = python ? /^README\.md$/ : /^([A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(h|hpp|c|cpp)|README\.md)$/;
+  if (!valid.test(file)) { setStatus(`"${file}" is not a valid file name`, 'error'); return; }
   if (file in project.files) { showFile(file); return; }
   const guard = file.replace(/\W/g, '_').toUpperCase();
   project.files[file] = file.endsWith('.h') || file.endsWith('.hpp') ? `#pragma once\n\n// ${guard}\n` : file === 'README.md' ? `# ${project.meta.name}\n` : `#include <Arduino.h>\n`;
@@ -694,13 +721,15 @@ function openDialog({ title, body = [], ok = 'OK', cancel = 'Cancel', danger = f
 
 function renderDescription() {
   const { meta } = project;
+  ui.serialInput.placeholder = projectLanguage() === 'micropython'
+    ? 'Type here and press Enter to send to the Pico (Ctrl+C stops the program)' : 'Type here and press Enter to send to the Arduino';
   const nodes = [el('h1', { textContent: meta.name })];
   if (project.kind === 'mine') {
     nodes.push(el('p', { className: 'byline', textContent: 'Your project' }));
     const facts = el('dl', { className: 'facts' });
     const fact = (label, value) => facts.append(el('dt', { textContent: label }), el('dd', {}, value));
     fact('Board', BOARD_NAMES[boardKey()] ?? meta.board);
-    fact('Programmed with', usesBlocks() ? 'Blocks (the code is made from blocks.json)' : 'Code (Arduino C++)');
+    fact('Programmed with', usesBlocks() ? 'Blocks (the code is made from blocks.json)' : projectLanguage() === 'micropython' ? `Code (${PICO_FIRMWARE.version}, main.py)` : 'Code (Arduino C++)');
     fact('Saved in', `${backend.where(project.slug)} (saved automatically)`);
     if (meta.copiedFrom) fact('Started from', projects.find((p) => p.slug === meta.copiedFrom)?.name ?? meta.copiedFrom);
     if (meta.created) fact('Created', new Date(meta.created).toLocaleString());
@@ -724,7 +753,9 @@ function renderDescription() {
           : 'Write your code on the left and press ▶ (Ctrl+Enter). Compile errors and Serial output show below the circuit.',
       }),
       el('li', { textContent: 'While it runs: click buttons, turn knobs, and click sensors (light, temperature, distance, motion…) to change what they measure.' }),
-      el('li', { textContent: 'Any installed Arduino library can be #included; the Library Manager tab lists them and can add more.' })));
+      projectLanguage() === 'micropython'
+        ? el('li', { textContent: 'The Pico runs MicroPython: main.py starts when you press ▶, then the Serial Monitor is MicroPython\'s prompt (>>>). Ctrl+C in the input box stops a running program.' })
+        : el('li', { textContent: 'Any installed Arduino library can be #included; the Library Manager tab lists them and can add more.' })));
     if (project.files['README.md']) nodes.push(el('hr'), renderMarkdown(project.files['README.md']));
     ui.description.replaceChildren(...nodes);
     return;
@@ -1655,6 +1686,12 @@ async function addPart(item, at) {
     const current = diagram.parts.find((p) => BOARD_KEYS[p.type]);
     if (current) {
       if (current.type === item.type) { setStatus(`The circuit already has an ${item.label}`); return; }
+      if (boardLanguage(BOARDS[current.type]) !== boardLanguage(BOARDS[item.type])) {
+        setStatus(boardLanguage(BOARDS[item.type]) === 'micropython'
+          ? `The ${BOARD_NAMES[item.board]} runs MicroPython, not Arduino code: start a ＋ New project with it`
+          : `The ${BOARD_NAMES[item.board]} runs Arduino code, not MicroPython: start a ＋ New project with it`, 'error');
+        return;
+      }
       const valid = new Set(boardPinNames(BOARDS[item.type]));
       const before = diagram.connections.length;
       diagram.connections = diagram.connections.filter((c) => !Array.isArray(c)
@@ -2179,6 +2216,9 @@ function applyState(id, el, state) {
       showPixels(el, state);
       break;
     }
+    case 'rel-pi-pico':
+      setProp(el, 'led', state.led13);
+      break;
     case 'wokwi-arduino-uno':
     case 'wokwi-arduino-nano':
     case 'wokwi-arduino-mega':
@@ -2279,6 +2319,9 @@ function resetParts() {
         el.colon = false;
         delete el.dataset.version;
         break;
+      case 'rel-pi-pico':
+        setProp(el, 'led', false);
+        break;
       case 'wokwi-arduino-uno':
       case 'wokwi-arduino-nano':
       case 'wokwi-arduino-mega':
@@ -2327,6 +2370,12 @@ function appendSerial(text) {
 ui.monitorClear.addEventListener('click', () => { ui.serial.textContent = ''; });
 ui.monitorClose.addEventListener('click', hideMonitor);
 ui.serialInput.addEventListener('keydown', (e) => {
+  // MicroPython: Ctrl+C (with nothing selected) interrupts the running program, as in a terminal.
+  if (e.key === 'c' && e.ctrlKey && sim?.boardDef.mcu === 'rp2040' && ui.serialInput.selectionStart === ui.serialInput.selectionEnd) {
+    e.preventDefault();
+    sim.serialWrite('\x03');
+    return;
+  }
   if (e.key !== 'Enter') return;
   e.preventDefault();
   if (!sim) { setStatus('Start the simulation to send serial input'); return; }
@@ -2436,7 +2485,7 @@ function resetRun() {
   resetParts();
   startLoop();
   setStatus(changed ? 'Reset · still the code and circuit from when you pressed Run: Stop and Run to use your changes'
-    : 'Reset · the sketch starts again', 'ok');
+    : `Reset · ${projectLanguage() === 'micropython' ? 'main.py' : 'the sketch'} starts again`, 'ok');
 }
 
 // The board's own reset button: the Arduino halts while it is held and starts again on release.
@@ -2505,6 +2554,7 @@ async function run() {
     return;
   }
   sound.unlock();   // browsers allow audio only after a click or key press
+  if (projectLanguage() === 'micropython') { await runMicroPython(); return; }
   const token = loadToken;
   const files = sourceFiles();
   compiling = true;
@@ -2565,6 +2615,55 @@ async function run() {
   const took = `${((result.ms ?? 0) / 1000).toFixed(1)} s`;
   setStatus(result.precompiled ? 'Running · firmware built in advance (online version)'
     : result.online ? `Running · compiled online in ${took}` : `Running · compiled in ${took}`, 'ok');
+}
+
+// MicroPython boards: nothing to compile. The firmware (fetched once) starts and main.py is
+// typed into it over USB serial (src/sim/pico.mjs).
+let picoFiles = null;
+function loadPicoFiles() {
+  const get = async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    return new Uint8Array(await res.arrayBuffer());
+  };
+  picoFiles ??= Promise.all([get(PICO_FIRMWARE.bootrom), get(PICO_FIRMWARE.firmware)])
+    .then(([bootrom, firmware]) => ({ bootrom, firmware }))
+    .catch((err) => { picoFiles = null; throw err; });
+  return picoFiles;
+}
+
+async function runMicroPython() {
+  const token = loadToken;
+  const files = sourceFiles();
+  if (project.kind === 'mine' && Object.keys(project.files).some(isFileEdited)) saveNow().catch(showError);
+  let firmware;
+  setRunButton('busy');
+  ui.overlay.textContent = 'Loading MicroPython…';
+  ui.overlay.hidden = false;
+  try {
+    firmware = await loadPicoFiles();
+  } catch (err) {
+    setStatus(`Could not load the MicroPython firmware: ${err.message}`, 'error');
+    return;
+  } finally {
+    ui.overlay.hidden = true;
+    setRunButton('idle');
+  }
+  if (token !== loadToken) return;
+  ui.serial.textContent = '';
+  serialBuffer = '';
+  if (ui.monitor.classList.contains('error')) hideMonitor();
+  showMonitor('serial');
+  try {
+    sim = new Simulation({ diagram, pico: { ...firmware, program: files['main.py'] ?? '' }, onSerial: appendSerial });
+  } catch (err) {
+    sim = null;
+    setStatus(`Could not start: ${err.message}`, 'error');
+    return;
+  }
+  runSnapshot = { files: JSON.stringify(files), circuit: circuitKey(diagram) };
+  startLoop();
+  setStatus(`Running main.py · ${PICO_FIRMWARE.version}, nothing to compile`, 'ok');
 }
 
 ui.run.addEventListener('click', toggleRun);

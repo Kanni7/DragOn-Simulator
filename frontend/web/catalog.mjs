@@ -6,9 +6,10 @@ export const BOARD_TYPES = {
   uno: 'wokwi-arduino-uno',
   nano: 'wokwi-arduino-nano',
   mega: 'wokwi-arduino-mega',
+  pico: 'wokwi-pi-pico',
 };
 export const BOARD_KEYS = Object.fromEntries(Object.entries(BOARD_TYPES).map(([k, v]) => [v, k]));
-export const BOARD_IDS = { uno: 'uno', nano: 'nano', mega: 'mega' };
+export const BOARD_IDS = { uno: 'uno', nano: 'nano', mega: 'mega', pico: 'pico' };
 
 export const CATEGORIES = ['Boards', 'Basic', 'Input', 'Sensors', 'Displays', 'Lights', 'Motion & sound', 'Chips & modules'];
 
@@ -17,6 +18,7 @@ export const CATALOG = [
   { category: 'Boards', type: 'wokwi-arduino-uno', label: 'Arduino Uno', prefix: 'uno', board: 'uno' },
   { category: 'Boards', type: 'wokwi-arduino-nano', label: 'Arduino Nano', prefix: 'nano', board: 'nano' },
   { category: 'Boards', type: 'wokwi-arduino-mega', label: 'Arduino Mega 2560', prefix: 'mega', board: 'mega' },
+  { category: 'Boards', type: 'wokwi-pi-pico', label: 'Raspberry Pi Pico (MicroPython)', prefix: 'pico', board: 'pico', keywords: 'rp2040 python micropython' },
 
   { category: 'Basic', type: 'wokwi-led', label: 'LED', prefix: 'led', attrs: { color: 'red' }, keywords: 'light diode' },
   { category: 'Basic', type: 'wokwi-resistor', label: 'Resistor', prefix: 'r', attrs: { value: '220' }, keywords: 'ohm' },
@@ -118,7 +120,21 @@ export const CONTROLS = {
 
 // ---------------------------------------------------------------- new projects
 
-export function newSketch() {
+// The first program of a new project: an Arduino sketch, or main.py for MicroPython boards.
+export function newSketch(language = 'arduino') {
+  if (language === 'micropython') {
+    return `# MicroPython on the Raspberry Pi Pico: this program runs when you press Run.
+from machine import Pin
+import time
+
+led = Pin(25, Pin.OUT)   # the LED on the Pico itself
+
+print("Hello from the REL Simulator!")
+while True:
+    led.toggle()
+    time.sleep(0.5)
+`;
+  }
   return `void setup() {
   // put your setup code here, to run once:
   Serial.begin(9600);

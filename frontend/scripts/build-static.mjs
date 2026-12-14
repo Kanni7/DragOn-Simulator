@@ -36,6 +36,8 @@ await writeFile(join(site, 'index.html'), marked);
 await cp(join(root, 'frontend', 'web', 'style.css'), join(site, 'style.css'));
 await cp(join(root, 'frontend', 'web', 'features.html'), join(site, 'features.html'));
 await cp(join(root, 'frontend', 'web', 'dist'), join(site, 'dist'), { recursive: true, filter: (src) => !src.endsWith('.map') });
+// The Raspberry Pi Pico's MicroPython firmware and boot ROM, with their licences (see its README.md).
+await cp(join(root, 'frontend', 'web', 'firmware'), join(site, 'firmware'), { recursive: true });
 
 const writeJson = async (file, value) => {
   await mkdir(join(file, '..'), { recursive: true });
@@ -56,6 +58,7 @@ for (const { slug } of projects) {
     });
   }
   const boardPart = JSON.parse(project.diagram).parts.find((p) => BOARD_KEYS[p.type]);
+  if ((BOARD_KEYS[boardPart?.type] ?? project.meta.board) === 'pico') continue;   // MicroPython runs in the page: no firmware to build
   const files = Object.fromEntries(Object.entries(project.files).filter(([name]) => SOURCE_FILE.test(name)));
   keys.push({ slug, key: await firmwareKey({ board: BOARD_KEYS[boardPart?.type] ?? project.meta.board ?? 'uno', fakeRamSize: fakeRamSize(boardPart), files }) });
 }

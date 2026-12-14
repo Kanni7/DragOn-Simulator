@@ -3,7 +3,7 @@
 // Wires join part pins into base nets. Switches (buttons, keypad keys) join
 // base nets dynamically into "super nets". Each super net resolves to
 // 'high' | 'low' | 'floating' | 'conflict' from, in order of strength:
-//   1. strong drivers: MCU outputs, part outputs, 5V/GND
+//   1. strong drivers: MCU outputs, part outputs, power rails and GND
 //   2. weak drivers: a resistor to a strongly driven net
 //   3. pull-ups / pull-downs (MCU INPUT_PULLUP)
 // Anything listening on a net (MCU input pins, part models) is told when its
@@ -11,11 +11,9 @@
 //
 // Analog: a part may drive a net with a voltage (a number, in volts) instead
 // of 'high'/'low' (potentiometer wipers, sensor outputs). Digitally that reads
-// as high from 2.5 V up. voltage(net) gives the analog value the ADC sees,
+// as high from half the logic supply up (2.5 V on a 5 V Arduino, 1.65 V on a 3.3 V Pico). voltage(net) gives the analog value the ADC sees,
 // including a resistor divider between driven nets (one level deep).
 
-const VCC = 5;
-const DIGITAL_THRESHOLD = 2.5;
 const PULL_OHMS = 35_000;          // ATmega internal pull-up (datasheet: 20-50 kOhm)
 
 // "220", "4.7k", "10K", "1M", "1.5kΩ", "1,000,000" -> ohms (default 1 kOhm).
@@ -27,7 +25,10 @@ export function parseOhms(value) {
 }
 
 export class Netlist {
-  constructor() {
+  // vcc: the logic supply, which a 'high' output or a pull-up gives (5 V on Arduino boards, 3.3 V on the Pico).
+  constructor({ vcc = 5 } = {}) {
+    this.vcc = vcc;
+    this.threshold = vcc / 2;
     this.ids = new Map();          // endpoint "part:pin" -> base net index
     this.parent = [];              // union-find for wires (static)
     this.frozen = false;
@@ -166,7 +167,7 @@ export class Netlist {
         else if (typeof v === 'number') { sum += v; count++; }
       }
     }
-    if (high || low) return high && low ? VCC / 2 : high ? VCC : 0;
+    if (high || low) return high && low ? this.vcc / 2 : high ? this.vcc : 0;
     return count ? sum / count : null;
   }
 
@@ -198,7 +199,7 @@ export class Netlist {
       }
     }
     const strong = this.superStrong[s];
-    if (strong === 'pullup') { conductance += 1 / PULL_OHMS; current += VCC / PULL_OHMS; }
+    if (strong === 'pullup') { conductance += 1 / PULL_OHMS; current += this.vcc / PULL_OHMS; }
     if (strong === 'pulldown') conductance += 1 / PULL_OHMS;
     return conductance ? { volts: current / conductance, ohms: 1 / conductance } : null;
   }
@@ -238,7 +239,7 @@ export class Netlist {
     if (high && low) return 'conflict';
     if (high) return 'high';
     if (low) return 'low';
-    if (analog) return volts / analog >= DIGITAL_THRESHOLD ? 'high' : 'low';
+    if (analog) return volts / analog >= this.threshold ? 'high' : 'low';
     if (pullup && !pulldown) return 'pullup';
     if (pulldown && !pullup) return 'pulldown';
     return null;

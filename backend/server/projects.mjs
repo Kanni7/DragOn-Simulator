@@ -6,7 +6,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const projectsDir = fileURLToPath(new URL('../projects', import.meta.url));
-const SOURCE = /\.(ino|h|hpp|c|cpp)$/;
+const SOURCE = /\.(ino|h|hpp|c|cpp|py)$/;
 const isProjectFile = (name) => SOURCE.test(name) || name === 'README.md';
 const SLUG = /^[a-z0-9-]+$/;
 

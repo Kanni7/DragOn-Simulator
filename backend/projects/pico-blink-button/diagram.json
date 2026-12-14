@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "editor": "rel-simulator",
+  "parts": [
+    { "type": "wokwi-pi-pico", "id": "pico", "top": 0, "left": 200, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "r1", "top": 182, "left": 292, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led1", "top": 112, "left": 332, "attrs": { "color": "red" } },
+    { "type": "wokwi-pushbutton", "id": "btn1", "top": 156, "left": 112, "attrs": { "color": "green" } }
+  ],
+  "connections": [
+    ["r1:1", "pico:GP16", "green", []],
+    ["r1:2", "led1:A", "green", []],
+    ["led1:C", "pico:GND.5", "black", []],
+    ["btn1:2.r", "pico:GP15", "blue", []],
+    ["btn1:1.r", "pico:GND.4", "black", []]
+  ]
+}
