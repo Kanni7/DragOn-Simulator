@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Features &amp; updates · REL Simulator</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --bar: #f0f0f0;
+      --line: #d4d4d4;
+      --ink: #222;
+      --muted: #666;
+      --green: #3fa34d;
+      --blue: #2b7de1;
+      --card: #fff;
+      --page: #f7f7f7;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: var(--page); color: var(--ink); line-height: 1.45; }
+    a { color: var(--blue); }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px;
+      padding: 10px 16px; background: var(--bar); border-bottom: 1px solid var(--line);
+    }
+    .brand { font-weight: 600; font-size: 15px; color: #333; }
+    .brand span { color: var(--muted); font-weight: 400; }
+    .back {
+      margin-left: auto; padding: 6px 14px; border-radius: 16px; background: var(--blue); color: #fff;
+      text-decoration: none; font-size: 14px; white-space: nowrap;
+    }
+    .back:hover { background: #1f6cc9; }
+
+    main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 26px; margin: 0 0 6px; }
+    .intro { margin: 0 0 18px; color: #444; }
+
+    .views { display: inline-flex; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: #fff; margin-bottom: 22px; }
+    .views button {
+      font: inherit; font-size: 14px; border: 0; background: none; padding: 6px 16px; cursor: pointer; color: #444;
+    }
+    .views button[aria-pressed="true"] { background: #333; color: #fff; }
+
+    .group { display: grid; grid-template-columns: 128px 1fr; gap: 0 18px; position: relative; }
+    .group + .group { margin-top: 6px; }
+    .when { padding-top: 12px; text-align: right; }
+    .when strong { display: block; font-size: 15px; }
+    .when small { color: var(--muted); font-size: 12.5px; }
+    .items { border-left: 2px solid var(--line); padding: 4px 0 14px 20px; position: relative; }
+    .items::before {
+      content: ""; position: absolute; left: -7px; top: 16px; width: 12px; height: 12px; border-radius: 50%;
+      background: var(--green); border: 2px solid var(--page);
+    }
+    .group.area .items::before { display: none; }
+    .group.area .when strong { font-size: 16px; }
+
+    .item { background: var(--card); border: 1px solid #e3e3e3; border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+    .item h3 { font-size: 15.5px; margin: 0 0 2px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+    .item p { margin: 4px 0 0; color: #333; font-size: 14.5px; }
+    .tag { font-size: 11.5px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+    .date { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+    .note { font-size: 13px; color: var(--muted); }
+
+    footer { max-width: 860px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 13px; }
+
+    @media (max-width: 600px) {
+      .topbar { padding: 8px 12px; }
+      .brand span { display: none; }
+      main { padding: 18px 12px 36px; }
+      h1 { font-size: 22px; }
+      .group { grid-template-columns: 1fr; }
+      .when { text-align: left; padding: 10px 0 0; }
+      .when strong, .when small { display: inline; }
+      .when small::before { content: " · "; }
+      .items { border-left: 0; padding: 0; }
+      .items::before { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">REL Simulator <span>· Features &amp; updates</span></div>
+    <a class="back" href="./">Open the simulator</a>
+  </header>
+  <main>
+    <h1>What the simulator can do</h1>
+    <p class="intro">Everything the REL Simulator does today, and the day each feature was added.</p>
+    <div class="views" role="group" aria-label="Show features">
+      <button type="button" data-view="date" aria-pressed="true">By date</button>
+      <button type="button" data-view="area" aria-pressed="false">By area</button>
+    </div>
+    <div id="features"></div>
+  </main>
+  <footer>
+    Dates are the day each feature was built (India time). The online version opened on 9 Dec 2026 with
+    everything built until then; later features went online when they were released.
+  </footer>
+
+  <script type="module">
+    // Add new features here, newest last. date is YYYY-MM-DD; online only when it went online on a later day.
+    const FEATURES = [
+      { date: '2026-12-07', area: 'Boards', title: 'Arduino Uno', text: 'An ATmega328P simulated in the browser (avr8js), running at real-time speed.' },
+      { date: '2026-12-07', area: 'Simulation', title: 'Compile and run', text: '▶ compiles the sketch with arduino-cli and runs it; ■ stops it.' },
+      { date: '2026-12-07', area: 'Simulation', title: 'Serial Monitor', text: 'Shows what the sketch prints. Type a line and press Enter to send it to the Arduino.' },
+      { date: '2026-12-07', area: 'Circuit', title: 'Circuit engine', text: 'Works out what every pin sees: buttons and switches, pull-ups, resistors, the I2C bus, and LED brightness from PWM.' },
+      { date: '2026-12-07', area: 'Parts', title: 'First parts', text: 'LED, pushbutton, 4x4 keypad, buzzer, servo, LCD 16x2, 7-segment display, DS1307 real-time clock and 74HC595 shift register.' },
+      { date: '2026-12-07', area: 'Examples', title: 'Simon Says, Electronic Safe, Alarm Clock and Blink', text: 'The first example projects, running from their original code. Simon keeps score on two 7-segment digits.' },
+      { date: '2026-12-07', area: 'Workspace', title: 'Wokwi-style workspace', text: 'Code on the left, circuit on the right, with Simulation and Description tabs and round Run, Add and menu buttons.' },
+      { date: '2026-12-07', area: 'Code & blocks', title: 'Code editor', text: 'One tab per file (sketch, README, headers, diagram.json) with syntax highlighting and search, plus a Library Manager tab.' },
+      { date: '2026-12-07', area: 'Circuit', title: 'Edit the circuit', text: 'Pan and zoom, drag parts, add a part, click two pins to wire them, rotate (R) and delete. Every change is written into diagram.json.' },
+
+      { date: '2026-12-08', area: 'Boards', title: 'Arduino Mega 2560', text: 'All its timers, ports and interrupts, with the pin map checked against the Arduino core.' },
+      { date: '2026-12-08', area: 'Boards', title: 'Arduino Nano', text: 'The Pong example runs on it.' },
+      { date: '2026-12-08', area: 'Examples', title: 'Six more examples', text: '32 Servos Dancing, Mini Piano, 32x32 LED Matrix Tunnel, Pong, Dino Game, and Calculator, Breakout & Icon editor. All nine featured Wokwi projects now run.' },
+      { date: '2026-12-08', area: 'Parts', title: 'Displays and modules', text: 'SSD1306 OLED, TM1637 4-digit display, MAX7219 LED matrix, KY-040 rotary encoder, 2.8" ILI9341 touch screen and microSD card.' },
+      { date: '2026-12-08', area: 'Circuit', title: 'Wokwi circuits open as they are', text: 'Projects use their original diagram.json: parts at any angle and wires that follow the drawn routes.' },
+      { date: '2026-12-08', area: 'Simulation', title: 'Touch screens', text: 'Click or drag on a touch display with the mouse, as in the Calculator example.' },
+
+      { date: '2026-12-09', area: 'Workspace', title: 'Your own projects', text: 'Start a blank project on an Uno, Nano or Mega, or copy an example. Projects save automatically.' },
+      { date: '2026-12-09', area: 'Circuit', title: 'Parts list', text: '＋ lists every part by category, with search. Click one to add it, or drag it onto the circuit.' },
+      { date: '2026-12-09', area: 'Circuit', title: 'Properties panel', text: 'Click a part to change its settings, pick wire colours, or swap the board.' },
+      { date: '2026-12-09', area: 'Circuit', title: 'Analog voltages', text: 'Potentiometers, sensors and resistor dividers give real voltages, and analogRead() reads them.' },
+      { date: '2026-12-09', area: 'Parts', title: 'Sensors, inputs and lights', text: 'Potentiometer, slide pot, joystick, slide, DIP and tilt switches, light (LDR) and temperature (NTC) sensors, DHT22, HC-SR04 ultrasonic, PIR motion, RGB LED, LED bar graph, NeoPixels (single, ring, matrix), LCD 20x4 and the I2C LCD backpack.' },
+      { date: '2026-12-09', area: 'Simulation', title: 'Live sensor controls', text: 'While it runs, click a sensor to set light, temperature, humidity or distance with a slider, or to trigger motion.' },
+      { date: '2026-12-09', area: 'Code & blocks', title: 'Files and libraries', text: 'Add and delete files (.h, .cpp). In the local version the Library Manager searches the Arduino library list and installs libraries.' },
+      { date: '2026-12-09', area: 'Code & blocks', title: 'Blocks', text: 'Program by dragging blocks instead of typing C++. The Arduino code made from the blocks shows next to them, and a project can be turned into code.' },
+      { date: '2026-12-09', area: 'Online & phones', title: 'Online version', text: 'The simulator runs on a website, with nothing to install. Your projects are kept in the browser.' },
+      { date: '2026-12-09', area: 'Online & phones', title: 'Online compiler', text: 'Changed code is compiled on a server, so the online version runs your own sketches too.' },
+      { date: '2026-12-09', area: 'Online & phones', title: 'Phones and tablets', text: 'One pane at a time with Code, Run and Circuit at the bottom. Pinch to zoom, tap two pins to wire, and settings open as a sheet.' },
+
+      { date: '2026-12-13', area: 'Simulation', title: 'Pause and Reset', text: '⏸ freezes the simulation and resumes where it stopped (Ctrl+.). ↻ restarts the sketch without compiling, like the board\'s reset button (Ctrl+Shift+.); the EEPROM, clock and SD card keep their contents. The reset button on the board works too.' },
+      { date: '2026-12-13', online: '2026-12-14', area: 'Circuit', title: 'Wiring check', text: 'Checks the circuit pin by pin while you wire it. A short circuit or a reversed supply stops ▶. Mistakes such as an LED the wrong way round or a missing wire are listed as warnings. Their pins turn red or amber, and hovering one says why.' },
+
+      { date: '2026-12-14', area: 'Workspace', title: 'Features & updates', text: 'This page. Open it from the ⋮ menu.' },
+    ];
+    const AREAS = ['Simulation', 'Circuit', 'Parts', 'Boards', 'Examples', 'Code & blocks', 'Workspace', 'Online & phones'];
+
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const parse = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+    const short = (iso) => { const t = parse(iso); return `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()}`; };
+    const weekday = (iso) => DAYS[parse(iso).getUTCDay()];
+
+    function el(tag, props = {}, ...children) {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children.filter((c) => c != null));
+      return node;
+    }
+    function item(f, { showDate, showArea }) {
+      const title = el('h3', {}, f.title);
+      if (showArea) title.append(el('span', { className: 'tag', textContent: f.area }));
+      if (showDate) title.append(el('span', { className: 'date', textContent: short(f.date) }));
+      const card = el('div', { className: 'item' }, title, el('p', { textContent: f.text }));
+      card.dataset.area = f.area;
+      card.dataset.date = f.date;
+      if (f.online) card.append(el('p', { className: 'note', textContent: `Online from ${short(f.online)}.` }));
+      return card;
+    }
+    function group(className, heading, sub, cards) {
+      return el('section', { className: `group ${className}` },
+        el('div', { className: 'when' }, el('strong', { textContent: heading }), el('small', { textContent: sub })),
+        el('div', { className: 'items' }, ...cards));
+    }
+
+    const box = document.getElementById('features');
+    function render(view) {
+      box.replaceChildren();
+      if (view === 'area') {
+        for (const area of AREAS) {
+          const list = FEATURES.filter((f) => f.area === area).sort((a, b) => b.date.localeCompare(a.date));
+          if (list.length) box.append(group('area', area, `${list.length} ${list.length === 1 ? 'feature' : 'features'}`, list.map((f) => item(f, { showDate: true }))));
+        }
+      } else {
+        const dates = [...new Set(FEATURES.map((f) => f.date))].sort().reverse();
+        for (const date of dates) {
+          box.append(group('day', short(date), weekday(date), FEATURES.filter((f) => f.date === date).map((f) => item(f, { showArea: true }))));
+        }
+      }
+      for (const b of document.querySelectorAll('.views button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    }
+    for (const b of document.querySelectorAll('.views button')) {
+      b.addEventListener('click', () => {
+        history.replaceState(null, '', b.dataset.view === 'area' ? '#by-area' : location.pathname);
+        render(b.dataset.view);
+      });
+    }
+    render(location.hash === '#by-area' ? 'area' : 'date');
+  </script>
+</body>
+</html>

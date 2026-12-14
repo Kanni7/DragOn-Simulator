@@ -901,6 +901,8 @@ ui.moreMenu.addEventListener('click', (e) => {
     run();
   } else if (action === 'new-project') {
     newProject().catch(showError);
+  } else if (action === 'features') {
+    window.open('features.html', '_blank', 'noopener');
   }
 });
 

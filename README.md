@@ -55,7 +55,8 @@ sketches and serves the projects). One `package.json` at the top installs and ru
 
 ```
 frontend/          runs in the browser
-  web/             the page: index.html, UI modules, styles; bundled to web/dist/ by npm run build
+  web/             the page: index.html, UI modules, styles; bundled to web/dist/ by npm run build;
+                   features.html, the features & updates page (one self-contained file)
   src/             the simulator (sim/: AVR, netlist, part models), the blocks (blocks/), the firmware fingerprint
   scripts/         build the page and the online demo; the browser checks
   site/            the online demo, written by npm run build:static (git-ignored)
@@ -136,7 +137,11 @@ an edited file's tab shows a dot.
   Breakout & Icon editor project).
 - The serial monitor opens when the sketch prints. Type a line and press Enter
   to send it to the Arduino. Compile errors show in the same panel.
-- ⋮ menu: serial monitor, mute, fit circuit to view, restart (compiles again and runs).
+- ⋮ menu: serial monitor, mute, fit circuit to view, restart (compiles again and runs), and
+  **Features & updates**: a page (`features.html`, opens in a new tab) listing everything the simulator
+  does and the day each feature was added, by date or by area. When you add a feature, add a line
+  to the `FEATURES` list in [`frontend/web/features.html`](frontend/web/features.html)
+  ([screenshot](docs/screenshots/features.png)).
 - Circuit editing (while stopped): drag parts, drag the background to pan,
   wheel to zoom; **+** adds a part; click a pin, then another pin, to add a
   wire (Esc cancels); click a part or wire and press **Delete**; **R** rotates
@@ -418,7 +423,7 @@ Launch runs it (Terminal shows `Hello!`, the board's L LED blinks); after a page
 reload the same blocks and code come back with nothing unsaved; convert to text
 code and back. All three test projects deleted.
 
-Browser (`check:browser`): **13/13 pass** (13 Dec 2026), no console errors. Checks the
+Browser (`check:browser`): **14/14 pass** (14 Dec 2026), no console errors. Checks the
 layout (tabs, dark editor with syntax colours, round ▶ + ⋮ buttons, dark
 canvas, nothing shown before Run) and the Description and Library Manager tabs.
 Simon is played with mouse clicks and then the keyboard while the score digits
@@ -432,10 +437,11 @@ digit typed on it. Blink is paused (LED and time frozen for 1.2 s, the speed rea
 resumed (time carries on without a jump) and paused/resumed with Ctrl+.; Reset, Ctrl+Shift+. and the
 Uno's own reset button (held: time frozen) each print `Blink started` again from 0 s; with the code
 edited, Reset says it still runs the code from Run; Stop hides Pause and Reset; the ⋮ menu opens
-under its button. Switching projects stops the running one. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
+under its button. Switching projects stops the running one. ⋮ → *Features & updates* opens the
+features page in a new tab, newest first, and *By area* regroups the same features. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
-Online version (`check:static`): **10/10 pass** without an online compiler and
-**11/11** with one (the local compile service), no console errors, and the page
+Online version (`check:static`): **11/11 pass** without an online compiler (14 Dec 2026) and
+**11/11** with one (the local compile service; last run before the features step was added), no console errors, and the page
 makes no `/api/` requests. With the compiler, Blink changed to 100 ms is compiled
 online and its LED changes 10 times a second, and a compile error shows in the
 panel. Blink runs from its built firmware (the LED blinks); the
@@ -443,9 +449,9 @@ Calculator project runs with its SD card files; a changed Blink explains that
 compiling needs the local version; a new blocks project is kept in localStorage,
 Launch runs its starter blocks (the L LED blinks); a new code project prints
 `Hello from the REL Simulator!`; after a reload both projects and the blocks come
-back; Library Manager lists 16 libraries; both projects are deleted.
+back; Library Manager lists 16 libraries; both projects are deleted; the features page opens from ⋮.
 
-Phone (`check:phone`): **18/18 pass** (13 Dec 2026), no console errors. Emulated iPhone 13 and Pixel 7
+Phone (`check:phone`): **19/19 pass** (14 Dec 2026), no console errors. Emulated iPhone 13 and Pixel 7
 in headless Microsoft Edge, with real touch events: the circuit fills the screen with no sideways
 scrolling; the Code tab shows the editor full width and Run there switches to the circuit and
 runs; one finger pans, a two-finger pinch zooms 0.63 → 2.65; the Description fits. In a new code
@@ -455,7 +461,8 @@ space cancels the next one, and a finger drags the LED. A new blocks project sho
 categories with the Code Panel closed and the tab named Blocks; Run makes the L LED blink. While
 Simon runs, Pause and Reset show in the circuit toolbar and taps pause, resume and reset it; on a
 320 px phone the time moves below the buttons instead of under ⋮. No page
-overflow at 320×568, 744×1133 (phone layout), 844×390, 800×1000 and 1366×768 (two panes).
+overflow at 320×568, 744×1133 (phone layout), 844×390, 800×1000 and 1366×768 (two panes). The features
+page fits a 320 px phone in one column, by date and by area.
 
 Performance: compiles take 1.5–5 s (cached per project). The browser holds
 100% real-time speed.

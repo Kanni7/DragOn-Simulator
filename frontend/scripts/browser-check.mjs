@@ -604,6 +604,34 @@ await check('switching projects stops the running one', async () => {
   return 'Blink stopped when Simon was opened';
 });
 
+await check('⋮ → Features & updates opens the features page in a new tab: by date (newest first) and by area', async () => {
+  await page.click('#more');
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.click('#more-menu [data-action="features"]')]);
+  tab.on('pageerror', (e) => pageErrors.push(`features page: ${e.message}`));
+  tab.on('console', (m) => { if (m.type() === 'error') pageErrors.push(`features page: ${m.text()}`); });
+  await tab.waitForSelector('#features .group.day .item');
+  const read = () => tab.evaluate(() => ({
+    path: location.pathname, hash: location.hash,
+    groups: [...document.querySelectorAll('#features .group .when strong')].map((s) => s.textContent),
+    items: [...document.querySelectorAll('#features .item')].map((i) => i.dataset.date),
+    titles: [...document.querySelectorAll('#features .item h3')].map((h) => h.firstChild.textContent),
+  }));
+  const byDate = await read();
+  if (!byDate.path.endsWith('/features.html')) throw new Error(`opened ${byDate.path}`);
+  if (byDate.items.join() !== [...byDate.items].sort().reverse().join()) throw new Error('not newest first');
+  if (!byDate.titles.includes('Wiring check') || !byDate.titles.includes('Pause and Reset')) throw new Error(`titles: ${byDate.titles}`);
+  if (byDate.groups[0] !== '14 Dec 2026' || byDate.groups.at(-1) !== '7 Dec 2026') throw new Error(`days: ${byDate.groups}`);
+  await tab.setViewportSize({ width: 1100, height: 900 });
+  await tab.screenshot({ path: join(shots, 'features.png') });
+  await tab.click('.views button[data-view="area"]');
+  const byArea = await read();
+  if (byArea.hash !== '#by-area' || byArea.items.length !== byDate.items.length || byArea.groups[0] !== 'Simulation') throw new Error(JSON.stringify(byArea.groups));
+  const back = await tab.getAttribute('.back', 'href');
+  await tab.close();
+  if (back !== './') throw new Error(`back link ${back}`);
+  return `${byDate.items.length} features on ${byDate.groups.length} days; ${byArea.groups.length} areas`;
+});
+
 record('no errors in the browser console', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 
 await browser.close();

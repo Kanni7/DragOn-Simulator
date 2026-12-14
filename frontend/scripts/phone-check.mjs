@@ -285,6 +285,26 @@ for (const [name, viewport, phone] of [
   await context.close();
 }
 
+// ---- the features page (⋮ → Features & updates) on a small phone: one column, no sideways scrolling
+{
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => pageErrors.push(`features page: ${e.message}`));
+  await page.goto(`${base}/features.html`);
+  await check('small phone 320x568: the features page fits the width, by date and by area', async () => {
+    const fits = () => page.evaluate(() => ({ w: innerWidth, scrollW: document.documentElement.scrollWidth, items: document.querySelectorAll('#features .item').length, cols: getComputedStyle(document.querySelector('#features .group')).gridTemplateColumns }));
+    const byDate = await fits();
+    await page.tap('.views button[data-view="area"]');
+    const byArea = await fits();
+    for (const m of [byDate, byArea]) {
+      if (m.scrollW > m.w) throw new Error(`page overflows: ${JSON.stringify(m)}`);
+      if (!m.items || m.cols.split(' ').length !== 1) throw new Error(`layout: ${JSON.stringify(m)}`);
+    }
+    return `${byDate.items} features in one column`;
+  });
+  await context.close();
+}
+
 await check('no errors in the browser console', async () => {
   if (pageErrors.length) throw new Error(pageErrors.join(' | '));
 });

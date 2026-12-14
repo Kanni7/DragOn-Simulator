@@ -34,6 +34,7 @@ const marked = html.replace('<meta name="viewport"', `${metas}<meta name="viewpo
 if (marked === html) throw new Error('index.html: no viewport meta tag to put the demo marker after');
 await writeFile(join(site, 'index.html'), marked);
 await cp(join(root, 'frontend', 'web', 'style.css'), join(site, 'style.css'));
+await cp(join(root, 'frontend', 'web', 'features.html'), join(site, 'features.html'));
 await cp(join(root, 'frontend', 'web', 'dist'), join(site, 'dist'), { recursive: true, filter: (src) => !src.endsWith('.map') });
 
 const writeJson = async (file, value) => {
