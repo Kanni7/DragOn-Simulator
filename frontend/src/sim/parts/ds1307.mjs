@@ -25,10 +25,7 @@ export class Ds1307 {
   }
 
   attach() {
-    if (!this.ctx.onI2CBus('SDA', 'SCL')) {
-      this.ctx.warn(`DS1307 "${this.ctx.id}" SDA/SCL are not wired to the board's I2C pins.`);
-      return;
-    }
+    if (!this.ctx.onI2CBus('SDA', 'SCL')) return;   // the wiring check (wiring.mjs) reports it
     this.ctx.i2c.add(Ds1307.address, this);
   }
 

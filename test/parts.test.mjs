@@ -65,21 +65,29 @@ test('potentiometers and joystick drive analogRead(); joystick button reads LOW'
   assert.equal(sel, 0);
 });
 
-test('resistor divider and an unpowered potentiometer', async (t) => {
+test('resistor divider, an unpowered potentiometer and one wired the other way round', async (t) => {
   const run = await boot(t, `
     void setup() { Serial.begin(115200); }
-    void loop() { Serial.print(analogRead(A0)); Serial.print(' '); Serial.println(analogRead(A1)); delay(20); }`, [
+    void loop() {
+      Serial.print(analogRead(A0)); Serial.print(' '); Serial.print(analogRead(A1)); Serial.print(' ');
+      Serial.println(analogRead(A2));
+      delay(20);
+    }`, [
     part('wokwi-resistor', 'r1', { value: '10k' }),
     part('wokwi-resistor', 'r2', { value: '4.7k' }),
     part('wokwi-potentiometer', 'pot1', { value: '1023' }),
+    part('wokwi-potentiometer', 'pot2', { value: '256' }),
   ], [
     ['r1:1', 'uno:5V'], ['r1:2', 'uno:A0'], ['r2:1', 'uno:A0'], ['r2:2', 'uno:GND.1'],
     ['pot1:SIG', 'uno:A1'], ['pot1:GND', 'uno:GND.1'],          // VCC not connected
+    ...power('pot2', 'GND', 'VCC'), ['pot2:SIG', 'uno:A2'],     // VCC on GND, GND on 5V
   ]);
-  const [divider, floating] = nextLine(run).split(' ').map(Number);
+  const [divider, floating, reversed] = nextLine(run).split(' ').map(Number);
   // 5 V x 4.7k / 14.7k = 1.599 V -> 327
   assert.ok(Math.abs(divider - 327) <= 1, `divider read ${divider}`);
   assert.ok(floating !== 1023, 'an unpowered potentiometer does not drive its wiper');
+  // Like a real one, it works the other way round: 256/1023 from the 5 V end.
+  assert.ok(Math.abs(reversed - (1023 - 256)) <= 1, `reversed potentiometer read ${reversed}`);
 });
 
 test('photoresistor and NTC modules: Wokwi formulas give back lux and °C', async (t) => {

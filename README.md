@@ -116,7 +116,8 @@ an edited file's tab shows a dot.
 **Right: the simulation.**
 
 - ▶ (or Ctrl+Enter) compiles and starts; it turns into ■ to stop. The
-  simulated time and speed (100% = real time) show at the top right.
+  simulated time and speed (100% = real time) show at the top right. It doesn't
+  start while the [wiring check](#wiring-check) finds an error (a short circuit or a reversed supply).
 - While it runs, two more buttons appear next to ■:
   - **⏸ Pause** (Ctrl+.) freezes simulated time; the circuit keeps showing what it
     showed and the speed reads *Paused*. The same button (now ▶) resumes from the
@@ -168,7 +169,8 @@ board and an empty sketch; a blocks project is described in [Blocks](#blocks-dra
 - **＋** opens the parts list: search it, click a part (it goes to a free spot)
   or drag it onto the canvas. Adding a board **replaces** the current one; wires
   to pins the new board also has are kept.
-- **Wire**: click a pin, then another pin (Esc cancels).
+- **Wire**: click a pin, then another pin (Esc cancels). Each change is checked at once:
+  see [Wiring check](#wiring-check).
 - **Properties**: click a part (while stopped) to edit it in the panel at the top
   left: LED colour, resistor value, LCD parallel/I2C and address, 7-segment
   digits and common pin, ring size, starting sensor values, keyboard key for a
@@ -190,6 +192,39 @@ board and an empty sketch; a blocks project is described in [Blocks](#blocks-dra
 
 `backend/my-projects/` is git-ignored: your sketches are not part of the simulator's
 code. Set `REL_MY_PROJECTS` to keep them somewhere else.
+
+### Wiring check
+
+The circuit is checked pin by pin while you wire it (and in `diagram.json` as you type). Problems are
+listed under the circuit, and their pins are marked: red for errors, amber for warnings. Point at a
+marked pin to see what is wrong with it. Nothing is changed for you.
+
+![Wiring check: 5V wired to GND is listed in red, its pins are marked, and ▶ refuses to start](docs/screenshots/wiring-check.png)
+
+- **Errors** would damage a real board, so ▶ doesn't start until they are fixed:
+  - 5V, 3.3V or VIN wired to GND, also through the two joined legs of a button;
+  - 3.3V wired to 5V or VIN;
+  - a button, slide switch, DIP switch, keypad key or joystick press that would join 5V and GND;
+  - a module with chips wired with its supply reversed: HC-SR04, DHT22, servo, LCD, DS1307, 74HC595,
+    OLED, TM1637, MAX7219, TFT, microSD, NeoPixels, LDR module.
+- **Warnings** mean the circuit can't work as wired:
+  - a module without power or ground;
+  - a pin it needs left unconnected (the HC-SR04's ECHO, the LCD's E…);
+  - an LED, RGB LED, bar graph or 7-segment display the wrong way round, also through a resistor;
+  - both legs of a part on one point, or a pushbutton wired on one side only (its legs on each side
+    are joined inside it);
+  - a 74HC595 with OE on 5V or MR on GND;
+  - an analog output (pot, joystick, LDR AO, NTC) on a pin `analogRead()` can't read;
+  - a Nano's A6/A7 used as a digital pin;
+  - an I2C or SPI part that isn't on the board's I2C or SPI pins (swapped SDA/SCL or DI/DO are named);
+  - two Arduino pins wired together, or RESET wired to GND;
+  - a simple module (NTC, PIR, tilt, joystick) with VCC and GND swapped;
+  - an LED straight from 5V to GND.
+- **Tips** don't stop anything. An LED driven straight from a pin, with no resistor, works here, but on
+  a real board it needs a 220 Ω resistor in series. Blink and Simon show this tip; their circuits are kept
+  as they are.
+
+A potentiometer works wired either way round (it then turns the other way), so that is never flagged.
 
 ## Blocks: drag-and-drop programming
 
@@ -345,7 +380,7 @@ folder (see the top of `frontend/scripts/sandbox-check.mjs`).
 
 ### Results (9 Dec 2026, Windows 11, Node 24.14, arduino-cli 1.6.0, arduino:avr 1.8.8)
 
-Headless (`npm test`): **53/53 pass** (13 Dec 2026, after Pause/Reset were added; 46/46 on 9 Dec). The table lists the main checks; the projects from the Wokwi zips
+Headless (`npm test`): **68/68 pass** (13 Dec 2026, after the wiring check was added; 53/53 after Pause/Reset; 46/46 on 9 Dec). The table lists the main checks; the projects from the Wokwi zips
 (Mini Piano, LED Matrix Tunnel, Pong, Dino, 32 Servos, Mega) have their own tests in `test/featured.test.mjs`,
 `test/mega.test.mjs` and `test/projects.test.mjs`.
 
@@ -359,13 +394,17 @@ Headless (`npm test`): **53/53 pass** (13 Dec 2026, after Pause/Reset were added
 | Calculator, Breakout & Icon editor | Every SD-card file reads back byte-for-byte from the FAT16 image; lilOS boots to the home screen with its three icons loaded from the card; tapping the calculator icon opens it and `2 Enter 3 +` shows exactly the same pixels as `5 Enter`; Breakout's paddle follows the finger (x = 190, then 40); the icon editor opens with its toolbar and writes its working file to the card |
 | Blink | Baseline 500 ms, delay edit, rewiring, serial removal, stop |
 | Run controls (`test/controls.test.mjs`) | Pause runs no cycles and schedules no frames; resume runs only the time since resuming (5 s paused → no jump); stop/start or pause/resume before the next frame never runs two frame loops (time stays at 1×). Reset: Blink prints `Blink started` again from 0 ms and blinks at 500 ms with the circuit from when Run was pressed (later edits ignored), the old run is stopped; the Electronic Safe locked with `4321` is still locked after a reset (servo 20°) and opens with `4321`, while a fresh Run starts unlocked (EEPROM); the DS1307 reads the same time just after a reset, keeps its RAM, and its next second ticks on time; a block written to the microSD card is still there |
-| Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive; LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
+| Wiring check (`test/wiring.test.mjs`) | All 10 example circuits, a new Uno/Nano/Mega project and the sandbox check's circuit: no errors or warnings (only Blink and Simon get the LED-resistor tip); broken diagrams never throw. Each rule on a circuit that breaks it and one that doesn't: 5V/3.3V to GND and 3.3V to 5V (with the wires to mark), through a button's joined legs; a button, slide switch, key or joystick press that shorts the supply (a slide switch between 5V and GND is fine); reversed supply (error for an HC-SR04, warning for NTC/PIR/joystick, nothing for pots); no power or ground, power from a pin, through a power switch or a resistor, chained from part to part; required pins; LEDs, RGB LEDs (common anode and cathode), bar graph and 7-segment commons the wrong way round, through a resistor; a button wired on one side; 74HC595 OE/MR; analog outputs on digital pins (Uno, Nano, Mega ranges), a Nano's A6/A7; I2C and SPI pins with swaps named; Arduino pins joined (A4 and its twin SDA header are one pin); RESET to GND |
+| Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive, a pot with VCC and GND swapped reads from the other end (767 at 256); LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
 | Blocks (`test/blocks.test.mjs`) | Every toolbox block loads; the new-project blocks blink pin 13 (sampled mid-period: on, off, on, off); pin drop-downs follow the board and keep a saved pin the board lacks. A block program of variables, maths, text, loops, conditions and functions prints `55`, `3.50` (average(3, 4)), `Hi Ann`, `3`, `2`, `60000`, `3.50` (7 ÷ 2), `xxx`, `true`, `same`, `true`, `3`, `100`, `45`, `321` (counting down), a random 1–6 and `127` (map); variables are declared `float`/`String`/`bool`/`long` as expected. Button + potentiometer + PWM LED: "wait until" holds until the button is pressed, the LED's brightness follows map(767) = 191, and goes off on release. Components: servo at 45°, `Hi blocks` and `440` on the I2C LCD, NeoPixel ring LED 1 green and LED 3 (10, 20, 30), DHT22 `T=24.00 H=40.00`, HC-SR04 `D=100` (±1 cm), buzzer at 440 Hz. Each program is generated by the same code as the browser, compiled with arduino-cli and run |
 | Online compiler (`test/compile-service.test.mjs`) | The service started as its own process: `/health`; the CORS preflight is answered for the allowed page only (another page gets 403 and no CORS header); a sketch compiles to HEX with the page's CORS header; a compile error comes back with the user's file name (`my.ino:1:…: error: 'nope' was not declared`); another page, an unknown board, 700 KB and non-JSON are refused (403, 400, 413, 415); the 5th compile within the limit of 4 gets 429. arduino-cli keeps only paths and Arduino settings from the environment (tokens and service variables removed) |
 | Models | Netlist drive/pull-up/resistor rules, diagram warnings, HEX checksum, HD44780 4-bit protocol, DS1307 BCD + rollover, 74HC595 function table |
 
-Sandbox (`check:sandbox`): **19/19 pass**, no console errors. New project dialog
-(Uno), palette search and add, 8 wires drawn by clicking pins, LED and wire colour
+Sandbox (`check:sandbox`): **20/20 pass** (13 Dec 2026), no console errors. New project dialog
+(Uno), palette search and add, 8 wires drawn by clicking pins (while wiring, "pot1: SIG isn't
+connected" is listed and the pin marked; at the end only the LED-resistor tip is left), a wire from
+5V to GND shown as a short circuit in red on both pins, ▶ refusing to start, and the error gone once
+the wire is deleted, LED and wire colour
 changed in the properties panel, autosave to disk checked through the API, run:
 pot at 0 then 767 changes `analogRead()` and the PWM LED brightness (0.9), clicking
 the light sensor while running and moving its slider changes the lux the sketch
@@ -457,6 +496,7 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 |---|---|
 | `backend/projects/<slug>/` | project.json, upstream sketch files, LICENSE, diagram.json (Calculator: also `libraries/` and `sdcard/`) |
 | `frontend/src/sim/simulation.mjs` | MCU + netlist + part models (shared by browser and tests) |
+| `frontend/src/sim/wiring.mjs` | the wiring check: what each part needs (power, pins, LED direction, buses) and the rules (shared by browser and tests) |
 | `frontend/src/sim/netlist.mjs`, `duty.mjs`, `i2c.mjs` | nets, lit-time tracking, I2C bus |
 | `frontend/src/sim/parts/` | part behaviour models (incl. `hc595.mjs`; `tft.mjs`: ILI9341 + FT6206 and the microSD card) |
 | `frontend/src/sim/fat.mjs` | FAT16 SD-card image built from a folder of files |
@@ -536,6 +576,10 @@ before integrating, per the working guidelines.
 - Wires are routed automatically (Wokwi's hand-drawn wire bends in
   `diagram.json` are not used). Rotation is in steps of 90°.
 - Circuit edits apply on the next Run; the canvas can be edited only while stopped.
+- The wiring check reads the circuit, not the sketch. A pin wired straight to GND is a button input with
+  `INPUT_PULLUP`, but a short if the sketch sets it HIGH as an output, so it isn't flagged. It doesn't
+  work out currents (only the missing-resistor tip), and it follows resistors and switches only to find
+  power and an LED's direction.
 - Reset: displays (LCD, OLED, TFT, 7-segment) go blank at once and parts other than the EEPROM, DS1307
   and microSD card start afresh. A real display keeps its picture until the sketch clears it, and a
   real part keeps whatever state it had. Pause has no single-step or breakpoints yet (debug tools are CTO-22).

@@ -57,11 +57,8 @@ export class Ili9341CapTouch {
   }
 
   attach() {
-    if (!this.ctx.spi.connected('SCK', 'MOSI', 'MISO')) {
-      this.ctx.warn(`ILI9341 "${this.ctx.id}": SCK/MOSI/MISO are not wired to the board's SPI pins.`);
-    } else {
-      this.ctx.spi.add(this);
-    }
+    // Off the board's SPI pins it does not answer; the wiring check (wiring.mjs) reports it.
+    if (this.ctx.spi.connected('SCK', 'MOSI', 'MISO')) this.ctx.spi.add(this);
     if (this.ctx.onI2CBus('SDA', 'SCL')) this.ctx.i2c.add(Ili9341CapTouch.touchAddress, this);
   }
 
@@ -246,11 +243,8 @@ export class MicroSdCard {
   }
 
   attach() {
-    if (!this.ctx.spi.connected('SCK', 'DI', 'DO')) {
-      this.ctx.warn(`microSD card "${this.ctx.id}": SCK/DI/DO are not wired to the board's SPI pins.`);
-      return;
-    }
-    this.ctx.spi.add(this);
+    // Off the board's SPI pins it does not answer; the wiring check (wiring.mjs) reports it.
+    if (this.ctx.spi.connected('SCK', 'DI', 'DO')) this.ctx.spi.add(this);
   }
 
   spiTransfer(byte) {

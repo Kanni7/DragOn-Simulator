@@ -43,6 +43,9 @@ const status = () => page.textContent('#status');
 const serial = () => page.textContent('#serial');
 const project = (slug) => page.evaluate((s) => fetch(`/api/my-projects/${s}`).then((r) => r.json()), slug);
 const slug = () => page.evaluate(() => decodeURIComponent(location.hash.slice(1)).replace(/^my\//, ''));
+// The problems listed under the circuit, as "level: text".
+const problems = () => page.evaluate(() => [...document.querySelectorAll('#warnings li')].map((l) => `${l.className}: ${l.textContent}`));
+const pinMark = (endpoint) => page.evaluate((ep) => document.querySelector(`#pins circle[data-endpoint="${ep}"]`)?.getAttribute('class') ?? '', endpoint);
 
 // Replace the open file's text through CodeMirror's own view.
 const setEditorText = (text) => page.evaluate((t) => {
@@ -130,15 +133,60 @@ await check('Palette: search filters parts; click adds; parts are wired by click
   await dragPart('ldr1', 260, 140);
   await wire('pot1:VCC', 'uno:5V');
   await wire('pot1:GND', 'uno:GND.2');
+  // Checked while wiring: the pot still needs SIG, and that pin is marked.
+  const missing = await problems();
+  if (!missing.includes("warning: pot1: SIG isn't connected.")) throw new Error(`while wiring: ${missing.join(' | ')}`);
+  if (await pinMark('pot1:SIG') !== 'issue-warning') throw new Error(`pot1:SIG marked "${await pinMark('pot1:SIG')}"`);
   await wire('pot1:SIG', 'uno:A0');
   await wire('led1:A', 'uno:9');
   await wire('led1:C', 'uno:GND.1');
   await wire('ldr1:VCC', 'uno:5V');
   await wire('ldr1:GND', 'uno:GND.3');
   await wire('ldr1:AO', 'uno:A1');
-  const warnings = await page.evaluate(() => [...document.querySelectorAll('#warnings li')].map((l) => l.textContent));
-  if (warnings.length) throw new Error(`warnings: ${warnings.join(' | ')}`);
-  return `${all} parts in ${categories} categories, "sensor" → ${filtered}; 3 parts placed, 8 wires`;
+  // Only the tip that the LED has no resistor (fine in the simulator).
+  const left = await problems();
+  if (left.length !== 1 || !left[0].startsWith('tip: led1 has no resistor')) throw new Error(`problems: ${left.join(' | ')}`);
+  if (await pinMark('pot1:SIG')) throw new Error('pot1:SIG still marked');
+  return `${all} parts in ${categories} categories, "sensor" → ${filtered}; 3 parts placed, 8 wires; "SIG isn't connected" shown while wiring`;
+});
+
+await check('Wiring check: a short circuit is shown in red on its pins and Run refuses; deleting the wire clears it', async () => {
+  await wire('uno:5V', 'uno:GND.1');
+  await until(() => document.querySelector('#warnings li.error'));
+  const shown = await problems();
+  if (!shown[0]?.startsWith('error: Short circuit: 5V is wired straight to GND')) throw new Error(`problems: ${shown.join(' | ')}`);
+  const marks = [await pinMark('uno:5V'), await pinMark('uno:GND.1')];
+  if (marks.some((m) => m !== 'issue-error')) throw new Error(`pin marks: ${marks}`);
+  const hover = await page.textContent('#pins circle[data-endpoint="uno:5V"] title');
+  if (!hover.includes('Short circuit')) throw new Error(`pin title: ${hover}`);
+  // For the screenshot: undo the canvas scroll Playwright makes to reach pins at the edge, and pan
+  // up (dragging empty space, as a person would) so the marked power pins show above the list.
+  await page.evaluate(() => { const c = document.getElementById('canvas'); c.scrollLeft = 0; c.scrollTop = 0; });
+  const panBy = async (dy) => {
+    await page.mouse.move(1150, 250);
+    await page.mouse.down();
+    await page.mouse.move(1150, 250 + dy / 2, { steps: 4 });
+    await page.mouse.move(1150, 250 + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  await panBy(-90);
+  await page.screenshot({ path: join(shots, 'wiring-check.png') });
+  await panBy(90);
+  await page.click('#run');
+  await until(() => document.getElementById('status').textContent.startsWith("Can't run until the wiring is fixed: Short circuit"));
+  await wait(300);
+  const started = await page.evaluate(() => document.getElementById('run').classList.contains('running') || !document.getElementById('overlay')?.hidden);
+  if (started) throw new Error('Run started anyway');
+  await page.evaluate(() => [...document.querySelectorAll('#wires path.hit')].at(-1).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
+  await until(() => document.querySelector('#props .props-title')?.textContent === 'Wire');
+  await page.keyboard.press('Delete');
+  await until(() => !document.querySelector('#warnings li.error'));
+  const after = await problems();
+  if (after.length !== 1 || !after[0].startsWith('tip: ')) throw new Error(`after deleting: ${after.join(' | ')}`);
+  if (await pinMark('uno:5V')) throw new Error('uno:5V still marked');
+  const fixed = await status();
+  if (fixed.startsWith("Can't run")) throw new Error(`status still says: ${fixed}`);
+  return `"${shown[0].slice(7, 50)}…" on 5V and GND.1; Run refused; deleted → only the LED tip left, status "${fixed}"`;
 });
 
 await check('Properties: select the LED, change its colour; select a wire, change its colour', async () => {

@@ -43,10 +43,7 @@ export class Ssd1306 {
   }
 
   attach() {
-    if (!this.ctx.onI2CBus('SDA', 'SCL')) {
-      this.ctx.warn(`SSD1306 "${this.ctx.id}" SDA/SCL are not wired to the board's I2C pins.`);
-      return;
-    }
+    if (!this.ctx.onI2CBus('SDA', 'SCL')) return;   // the wiring check (wiring.mjs) reports it
     this.ctx.i2c.add(this.address, this);
   }
 

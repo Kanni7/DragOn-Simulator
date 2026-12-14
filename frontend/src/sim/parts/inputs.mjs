@@ -63,6 +63,14 @@ export class Potentiometer extends PoweredPart {
     this.value = clamp(num(ctx.attrs.value, 0), 0, 1023);
   }
 
+  // A resistor track: wired either way round it works (SIG then runs from GND's side to VCC's).
+  power() {
+    const vcc = this.ctx.voltage('VCC');
+    const gnd = this.ctx.voltage('GND');
+    if (vcc === null || gnd === null || Math.abs(vcc - gnd) < 1) return null;
+    return { vcc, gnd };
+  }
+
   update() {
     this.driveFraction('SIG', this.value / 1023);
   }

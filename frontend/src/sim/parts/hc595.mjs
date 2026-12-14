@@ -31,9 +31,6 @@ export class ShiftRegister595 {
       if (level === 'low') { this.shift = 0; this.later(() => this.driveSerial()); }
     });
     ctx.watch('OE', () => this.later(() => this.driveOutputs()));
-    if (ctx.level('VCC') !== 'high' || ctx.level('GND') !== 'low') {
-      ctx.warn(`${ctx.id}: VCC should go to 5V and GND to GND`);
-    }
     this.driveSerial();
     this.driveOutputs();
   }

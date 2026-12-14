@@ -10,6 +10,7 @@ import { Simulation, fakeRamSize, resetSimulation } from '../src/sim/simulation.
 import { BOARDS, boardPinNames } from '../src/sim/boards.mjs';
 import { RealtimeLoop } from '../src/sim/realtime.mjs';
 import { parseDiagram } from '../src/sim/diagram.mjs';
+import { checkWiring } from '../src/sim/wiring.mjs';
 import { partPins } from '../src/sim/parts/index.mjs';
 import { CodeEditor } from './editor.mjs';
 import { backend, compileUrl, isStatic } from './backend.mjs';
@@ -935,8 +936,63 @@ function applySplit() {
 
 // ---------------------------------------------------------------- diagram
 
-function renderWarnings(warnings) {
-  ui.warnings.replaceChildren(...warnings.map((w) => Object.assign(document.createElement('li'), { textContent: w })));
+// Problems shown under the circuit: diagram.json warnings (strings) and the wiring check's
+// issues ({level, text, pins}), errors first. Errors and warnings also mark their pins.
+let pinIssues = new Map();   // 'part:pin' → { level, texts }
+const ISSUE_ORDER = { error: 0, warning: 1, tip: 2 };
+
+function renderWarnings(items) {
+  const issues = items
+    .map((w) => (typeof w === 'string' ? { level: 'warning', text: w, pins: [] } : w))
+    .sort((a, b) => ISSUE_ORDER[a.level] - ISSUE_ORDER[b.level]);
+  ui.warnings.replaceChildren(...issues.map((i) => Object.assign(document.createElement('li'), { textContent: i.text, className: i.level })));
+  pinIssues = new Map();
+  for (const issue of issues) {
+    if (issue.level === 'tip') continue;
+    for (const endpoint of issue.pins) {
+      const mark = pinIssues.get(endpoint) ?? { level: issue.level, texts: [] };
+      if (issue.level === 'error') mark.level = 'error';
+      mark.texts.push(issue.text);
+      pinIssues.set(endpoint, mark);
+    }
+  }
+  markPins();
+}
+
+// Red (error) or amber (warning) pins; hovering one shows what is wrong with it.
+function markPins() {
+  for (const c of ui.pins.querySelectorAll('circle')) {
+    const mark = pinIssues.get(c.dataset.endpoint);
+    c.classList.toggle('issue-error', mark?.level === 'error');
+    c.classList.toggle('issue-warning', mark?.level === 'warning');
+    const title = c.querySelector('title');
+    if (title) title.textContent = mark ? `${c.dataset.endpoint}\n${mark.texts.join('\n')}` : c.dataset.endpoint;
+  }
+}
+
+// The wiring check never stops the page: if it fails, it reports nothing.
+function wiringIssues(d) {
+  try {
+    return d ? checkWiring(d) : [];
+  } catch (err) {
+    console.error('Wiring check failed:', err);
+    return [];
+  }
+}
+
+// Run refuses a circuit with wiring errors (a short circuit, a chip's supply reversed).
+const WIRING_BLOCKED = "Can't run until the wiring is fixed";
+function blockedStatus(errors) {
+  return errors.length === 1 ? `${WIRING_BLOCKED}: ${errors[0].text}`
+    : `${WIRING_BLOCKED}: ${errors.length} problems, shown in red under the circuit`;
+}
+
+// After a circuit change, a "can't run" status follows the wiring (instead of naming a fixed problem).
+function refreshBlockedStatus(items) {
+  if (!ui.status.textContent.startsWith(WIRING_BLOCKED)) return;
+  const errors = items.filter((i) => i.level === 'error');
+  if (errors.length) setStatus(blockedStatus(errors), 'error');
+  else setStatus('Wiring fixed: you can run it now', 'ok');
 }
 
 function diagramWarnings() {
@@ -945,8 +1001,9 @@ function diagramWarnings() {
   try {
     ({ warnings } = parseDiagram(diagram));
   } catch (err) {
-    warnings = [`diagram.json could not be read: ${err.message}`];
+    return [`diagram.json could not be read: ${err.message}`];
   }
+  warnings = [...warnings, ...wiringIssues(diagram)];
   if (sim) warnings = [...warnings, 'The circuit changed: restart the simulation to use it.'];
   return warnings;
 }
@@ -961,7 +1018,9 @@ async function applyDiagram() {
     renderWarnings([`diagram.json is not valid JSON: ${err.message}`]);
     return;
   }
-  renderWarnings(diagramWarnings());
+  const items = diagramWarnings();
+  renderWarnings(items);
+  refreshBlockedStatus(items);
   if (usesBlocks()) blocksEditor?.setBoard(boardKey());
   await renderCircuit();
 }
@@ -993,7 +1052,9 @@ function commitDiagram() {
   editor.setText(DIAGRAM_FILE, text);
   writingDiagram = false;
   updateEdited();
-  renderWarnings(diagramWarnings());
+  const items = diagramWarnings();
+  renderWarnings(items);
+  refreshBlockedStatus(items);
 }
 
 async function renderCircuit() {
@@ -1102,6 +1163,7 @@ function renderPins() {
     }
   }
   ui.pins.replaceChildren(...circles);
+  markPins();
 }
 
 // ---- wire routing: orthogonal paths that avoid crossing parts
@@ -2327,7 +2389,10 @@ function releaseReset() {
 
 // Start real time on `sim`, after giving it the parts' current settings.
 function startLoop() {
-  renderWarnings(sim.warnings);
+  // The circuit that runs (a reset keeps the one from when Run was pressed).
+  const changed = !!runSnapshot && circuitKey(diagram) !== runSnapshot.circuit;
+  renderWarnings([...sim.warnings, ...wiringIssues(sim.options.diagram),
+    ...(changed ? ['The circuit changed: restart the simulation to use it.'] : [])]);
   for (const [id, elm] of partEls) {
     const part = diagram?.parts.find((p) => p.id === id);
     if (/^wokwi-pushbutton/.test(elm.tagName.toLowerCase()) && elm.pressed) sim.input(id, { type: 'press' });
@@ -2366,6 +2431,12 @@ async function run() {
   closeMenus();
   if (!diagram) {
     setStatus('diagram.json is not valid: fix it first', 'error');
+    return;
+  }
+  // A short circuit or a reversed supply would damage a real board: don't run it (shown in red).
+  const errors = wiringIssues(diagram).filter((i) => i.level === 'error');
+  if (errors.length) {
+    setStatus(blockedStatus(errors), 'error');
     return;
   }
   sound.unlock();   // browsers allow audio only after a click or key press
