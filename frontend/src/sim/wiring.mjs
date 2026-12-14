@@ -6,9 +6,11 @@
 // level 'error':   the circuit would damage a real board (a short circuit, a chip's supply
 //                  reversed). The page refuses to run until it is fixed.
 // level 'warning': the circuit can't work as wired (no power, an LED the wrong way
-//                  round, a sensor on a pin that can't read it, I2C on the wrong pins…).
+//                  round or behind a resistor too large to light it, a sensor on a pin
+//                  that can't read it, I2C on the wrong pins…).
 // level 'tip':     works here, but on a real board it needs a change (an LED without
-//                  a resistor). Tips are grouped into one line.
+//                  a resistor, or one too small); or an LED will be dim. LEDs without
+//                  a resistor are grouped into one line.
 // `pins` are the endpoints to mark on the canvas, named as in diagram.json.
 //
 // The analysis is static: it follows wires (and the links inside parts and boards),
@@ -18,6 +20,10 @@
 import { BOARDS, boardPinNames, canonicalPin } from './boards.mjs';
 import { PART_TYPES, partPins } from './parts/index.mjs';
 import { parseDiagram } from './diagram.mjs';
+import { parseOhms } from './netlist.mjs';
+import {
+  forwardVolts, formatAmps, formatOhms, RGB_FORWARD_VOLTS, LED_DIM_AMPS, LED_MAX_AMPS, LED_MIN_AMPS,
+} from './led.mjs';
 
 // ---------------------------------------------------------------- what each part needs
 // power / ground:  supply pins (power from 5V, 3.3V or VIN; or an Arduino pin).
@@ -197,7 +203,7 @@ export function checkWiring(diagram) {
     if (part.type !== 'wokwi-resistor') continue;
     const a = c.net(`${part.id}:1`);
     const b = c.net(`${part.id}:2`);
-    if (a !== b) resistorEdges.push([a, b]);
+    if (a !== b) resistorEdges.push([a, b, parseOhms(part.attrs?.value)]);
   }
   // Rails, Arduino pins and driving outputs reachable from a net through resistors.
   const sourcesThroughResistors = (start) => {
@@ -398,6 +404,60 @@ export function checkWiring(diagram) {
         } else if (!anode && s.power && !s.gnd && !s.io) {
           add('warning', 'led-direction', `${part.id} is a common-cathode display, but ${pin} goes to 5V, so its segments never light. Connect ${pin} to GND (or an Arduino pin), or set "common" to "anode".`, [`${part.id}:${pin}`]);
         }
+      }
+    }
+  }
+
+  // ---- LEDs: the value of the resistor in series (led.mjs has the same sums the simulation uses)
+  // The least resistance from a net, through resistors and closed switches, to a net that
+  // `accept`s (a supply, an Arduino pin or a driving output): { ohms, n } or null.
+  const links = [...resistorEdges, ...switchEdges.map(([a, b]) => [a, b, 0])];
+  const nearest = (start, accept) => {
+    const best = new Map([[start, 0]]);
+    const done = new Set();
+    for (;;) {
+      let net = null;
+      for (const [k, o] of best) if (!done.has(k) && (net === null || o < best.get(net))) net = k;
+      if (net === null) return null;
+      done.add(net);
+      const n = netInfo(net);
+      const ohms = best.get(net);
+      if (accept(n)) return { ohms, n };
+      if (n.rails.size || n.io.size || n.outputs.length) continue;   // a fixed voltage: the current ends there
+      for (const [a, b, r] of links) {
+        const next = a === net ? b : b === net ? a : null;
+        if (next !== null && !done.has(next) && !(best.get(next) <= ohms + r)) best.set(next, ohms + r);
+      }
+    }
+  };
+  const drives = (n) => n.io.size > 0 || n.outputs.length > 0;
+  // A pin or output HIGH is 5 V; so are 5V and VIN (the simulator powers the board from 5 V).
+  const highVolts = (n) => (n.rails.has('3.3V') && !n.rails.has('5V') && !n.rails.has('VIN') && !drives(n) ? 3.3 : 5);
+  const CHANNEL = { R: 'red', G: 'green', B: 'blue' };
+  for (const { part, spec } of parts) {
+    if (!spec.leds || !used(part)) continue;
+    for (const [anode, cathode] of spec.leds) {
+      if (!connected(part, anode) || !connected(part, cathode) || ledProblem(part, anode, cathode)) continue;
+      if (c.net(`${part.id}:${anode}`) === c.net(`${part.id}:${cathode}`)) continue;
+      const a = nearest(c.net(`${part.id}:${anode}`), (n) => isPower(n) || drives(n));
+      const k = nearest(c.net(`${part.id}:${cathode}`), (n) => isGround(n) || drives(n));
+      if (!a || !k || !(a.ohms + k.ohms)) continue;     // no resistor: the led-resistor rule covers it
+      const rgb = part.type === 'wokwi-rgb-led';
+      const channel = rgb ? (spec.common === 'anode' ? cathode : anode) : null;
+      const vf = rgb ? RGB_FORWARD_VOLTS[channel] : forwardVolts(part.attrs?.color);
+      const ohms = a.ohms + k.ohms;
+      const amps = (highVolts(a.n) - vf) / ohms;
+      if (!(amps > 0)) continue;
+      const name = rgb ? `${part.id} (${CHANNEL[channel]})` : part.type === 'wokwi-led-bar-graph' ? `${part.id} (LED ${anode.slice(1)})` : part.id;
+      const pins = [`${part.id}:${anode}`, `${part.id}:${cathode}`];
+      const r = formatOhms(ohms);
+      if (amps < LED_MIN_AMPS) {
+        add('warning', 'led-dark', `${name} won't light: ${r} in series lets only about ${formatAmps(amps)} through it, and an LED needs a few mA. Use a 220 Ω resistor.`, pins);
+      } else if (amps < LED_DIM_AMPS) {
+        add('tip', 'led-dim', `${name} will be dim: ${r} in series lets only about ${formatAmps(amps)} through it. For full brightness use 220 Ω.`, pins);
+      } else if (amps > LED_MAX_AMPS) {
+        const what = drives(a.n) || drives(k.n) ? 'an LED or an Arduino pin' : 'an LED';
+        add('tip', 'led-current', `${name}: with only ${r} in series about ${formatAmps(amps)} flows through it: fine in the simulator, but more than ${what} should carry (20 mA). Use 220 Ω.`, pins);
       }
     }
   }

@@ -18,9 +18,9 @@ const VCC = 5;
 const DIGITAL_THRESHOLD = 2.5;
 const PULL_OHMS = 35_000;          // ATmega internal pull-up (datasheet: 20-50 kOhm)
 
-// "220", "4.7k", "10K", "1M", "1.5kΩ" -> ohms (default 1 kOhm).
+// "220", "4.7k", "10K", "1M", "1.5kΩ", "1,000,000" -> ohms (default 1 kOhm).
 export function parseOhms(value) {
-  const m = /^\s*([\d.]+)\s*([kKmM]?)/.exec(String(value ?? ''));
+  const m = /^\s*([\d.]+)\s*([kKmM]?)/.exec(String(value ?? '').replace(/(\d)[,_ ](?=\d)/g, '$1'));
   const n = m ? Number(m[1]) : NaN;
   if (!Number.isFinite(n) || n <= 0) return 1000;
   return n * ({ k: 1e3, K: 1e3, m: 1e6, M: 1e6 }[m[2]] ?? 1);
@@ -172,11 +172,19 @@ export class Netlist {
 
   // Analog voltage on a net (what analogRead() sees), or null when it floats.
   voltage(net) {
+    return this.source(net)?.volts ?? null;
+  }
+
+  // What drives a net, as a voltage behind a resistance (its Thevenin equivalent):
+  // { volts, ohms }, or null when it floats. A strongly or analog-driven net is a
+  // source with no resistance; otherwise the resistors to driven nets and an
+  // internal pull-up or pull-down act in parallel (one level deep, like resolve()).
+  // LEDs use it to work out their current.
+  source(net) {
     if (net < 0) return null;
     const s = this.superOf[net];
     const driven = this.drivenVolts(s);
-    if (driven !== null) return driven;
-    // Not driven: resistors to driven nets (and internal pulls) form a divider.
+    if (driven !== null) return { volts: driven, ohms: 0 };
     let conductance = 0;
     let current = 0;
     for (const b of this.superMembers[s]) {
@@ -192,7 +200,7 @@ export class Netlist {
     const strong = this.superStrong[s];
     if (strong === 'pullup') { conductance += 1 / PULL_OHMS; current += VCC / PULL_OHMS; }
     if (strong === 'pulldown') conductance += 1 / PULL_OHMS;
-    return conductance ? current / conductance : null;
+    return conductance ? { volts: current / conductance, ohms: 1 / conductance } : null;
   }
 
   setSwitch(index, closed) {

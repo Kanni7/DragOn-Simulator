@@ -187,6 +187,43 @@ test('LEDs, RGB LEDs, bar graphs and 7-segment displays the wrong way round', ()
   assert.deepEqual(seg({ common: 'cathode' }, 'uno:GND.1'), []);
 });
 
+test('LED resistor value: too large to light it, dim, or too small for a real LED', () => {
+  // pin 13 → resistor → LED → GND, or the resistor on the cathode side.
+  const led = (value, { color, cathodeSide } = {}) => check([['wokwi-led', 'led1', color ? { color } : {}], ['wokwi-resistor', 'r1', { value }]],
+    cathodeSide ? [['uno:13', 'led1:A'], ['led1:C', 'r1:1'], ['r1:2', 'uno:GND.1']] : [['uno:13', 'r1:1'], ['r1:2', 'led1:A'], ['led1:C', 'uno:GND.1']]);
+  for (const ok of ['220', '330', '1k', '150']) assert.deepEqual(led(ok), [], ok);
+  const dark = led('1M');
+  assert.deepEqual(levels(dark), ['warning:led-dark']);
+  assert.equal(dark[0].text, "led1 won't light: 1 MΩ in series lets only about 3 µA through it, and an LED needs a few mA. Use a 220 Ω resistor.");
+  assert.deepEqual(dark[0].pins, ['led1:A', 'led1:C']);
+  assert.deepEqual(levels(led('1M', { cathodeSide: true })), ['warning:led-dark'], 'the resistor on the cathode side');
+  assert.deepEqual(levels(led('1,000,000')), ['warning:led-dark'], 'written with commas');
+  const dim = led('10k');
+  assert.deepEqual(levels(dim), ['tip:led-dim']);
+  assert.equal(dim[0].text, 'led1 will be dim: 10 kΩ in series lets only about 0.3 mA through it. For full brightness use 220 Ω.');
+  assert.deepEqual(levels(led('2.2k', { color: 'blue' })), ['tip:led-dim'], 'a blue LED drops more voltage: 0.9 mA through 2.2 kΩ');
+  assert.deepEqual(levels(led('2.2k')), [], 'a red one gets 1.4 mA');
+  const strong = led('47');
+  assert.deepEqual(levels(strong), ['tip:led-current']);
+  assert.equal(strong[0].text, 'led1: with only 47 Ω in series about 64 mA flows through it: fine in the simulator, but more than an LED or an Arduino pin should carry (20 mA). Use 220 Ω.');
+  assert.match(check([['wokwi-led', 'led1'], ['wokwi-resistor', 'r1', { value: '47' }]], [['uno:5V', 'r1:1'], ['r1:2', 'led1:A'], ['led1:C', 'uno:GND.1']])[0].text,
+    /more than an LED should carry/, 'from 5V: no Arduino pin involved');
+  // Resistors on both sides add up; a pushbutton in the way counts as pressed.
+  assert.deepEqual(levels(check([['wokwi-led', 'led1'], ['wokwi-resistor', 'r1', { value: '500k' }], ['wokwi-resistor', 'r2', { value: '500k' }]],
+    [['uno:13', 'r1:1'], ['r1:2', 'led1:A'], ['led1:C', 'r2:1'], ['r2:2', 'uno:GND.1']])), ['warning:led-dark']);
+  const button = check([['wokwi-led', 'led1'], ['wokwi-resistor', 'r1', { value: '1M' }], ['wokwi-pushbutton', 'btn1']],
+    [['uno:5V', 'btn1:1.l'], ['btn1:2.l', 'r1:1'], ['r1:2', 'led1:A'], ['led1:C', 'uno:GND.1']]);
+  assert.deepEqual(levels(button), ['warning:led-dark']);
+  // RGB LED channels and bar graph segments are checked one by one.
+  const rgb = check([['wokwi-rgb-led', 'rgb'], ['wokwi-resistor', 'rr', { value: '220' }], ['wokwi-resistor', 'rb', { value: '1M' }]],
+    [['rgb:COM', 'uno:GND.1'], ['uno:9', 'rr:1'], ['rr:2', 'rgb:R'], ['uno:11', 'rb:1'], ['rb:2', 'rgb:B']]);
+  assert.deepEqual(rgb.map((i) => i.text), ["rgb (blue) won't light: 1 MΩ in series lets only about 1.9 µA through it, and an LED needs a few mA. Use a 220 Ω resistor."]);
+  const bar = check([['wokwi-led-bar-graph', 'bar'], ['wokwi-resistor', 'r1', { value: '1M' }]], [['uno:2', 'r1:1'], ['r1:2', 'bar:A3'], ['bar:C3', 'uno:GND.1']]);
+  assert.match(bar[0].text, /^bar \(LED 3\) won't light/);
+  // No resistor: still the existing tip, not these.
+  assert.deepEqual(levels(check([['wokwi-led', 'led1']], [['led1:A', 'uno:13'], ['led1:C', 'uno:GND.1']])), ['tip:led-resistor']);
+});
+
 test('74HC595: OE on 5V turns the outputs off; MR on GND keeps it cleared', () => {
   const sr = (oe, mr) => check([['wokwi-74hc595', 'sr']], [['sr:VCC', 'uno:5V'], ['sr:GND', 'uno:GND.1'], ['sr:DS', 'uno:2'], ['sr:SHCP', 'uno:3'],
     ['sr:STCP', 'uno:4'], ['sr:OE', oe], ['sr:MR', mr]]);

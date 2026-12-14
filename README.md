@@ -233,10 +233,13 @@ marked pin to see what is wrong with it. Nothing is changed for you.
   - an I2C or SPI part that isn't on the board's I2C or SPI pins (swapped SDA/SCL or DI/DO are named);
   - two Arduino pins wired together, or RESET wired to GND;
   - a simple module (NTC, PIR, tilt, joystick) with VCC and GND swapped;
-  - an LED straight from 5V to GND.
+  - an LED straight from 5V to GND;
+  - an LED (or an RGB LED colour, a bar graph segment) behind a resistor too large to light it: 1 MΩ
+    lets about 3 µA through, and it stays dark in the simulation too.
 - **Tips** don't stop anything. An LED driven straight from a pin, with no resistor, works here, but on
   a real board it needs a 220 Ω resistor in series. Blink and Simon show this tip; their circuits are kept
-  as they are.
+  as they are. Two more tips come from the resistor's value: an LED that will be dim (under 1 mA, e.g.
+  10 kΩ) and one whose resistor is too small for a real LED or pin (over 25 mA, e.g. 47 Ω).
 
 A potentiometer works wired either way round (it then turns the other way), so that is never flagged.
 
@@ -292,7 +295,7 @@ doesn't overflow the Uno's 16-bit `int`.
 | Category | Parts | Simulated as |
 |---|---|---|
 | Boards | Arduino Uno, Nano, Mega 2560 | ATmega328P / ATmega2560 (avr8js) |
-| Basic | LED, resistor, pushbutton (12 mm and 6 mm), buzzer | LED lit/brightness from current direction and PWM; resistors pass levels and form voltage dividers (value in Ω, `4.7k`, `1M`) |
+| Basic | LED, resistor, pushbutton (12 mm and 6 mm), buzzer | LED lit/brightness from the current through it (resistor value, colour) and PWM; resistors pass levels and form voltage dividers (value in Ω, `4.7k`, `1M`, `1,000,000`) |
 | Input | potentiometer, slide potentiometer, slide switch, DIP switch (8), analog joystick, rotary encoder KY-040, 4x4 keypad | wiper voltage = position × supply; joystick at rest reads 512, up/left raise VERT/HORZ, SEL to GND |
 | Sensors | light sensor (LDR module), NTC temperature, DHT22, HC-SR04 ultrasonic, PIR motion, tilt switch | LDR: R = 50 kΩ·10^0.7 / lux^0.7 with 10 kΩ, DO low when lit; NTC: 10 kΩ, β 3950 with 10 kΩ (Wokwi's example formulas read back the set lux/°C); DHT22: AM2302 one-wire timing; HC-SR04: 58.3 µs per cm echo; PIR: high for `delayTime` s |
 | Displays | LCD 16x2 and 20x4 (parallel or I2C backpack 0x27/0x3F), SSD1306 OLED, 7-segment (1-4 digits), TM1637, MAX7219 matrix, ILI9341 touch TFT | HD44780 + PCF8574 backpack for `LiquidCrystal_I2C` |
@@ -409,11 +412,11 @@ Headless (`npm test`): **72/72 pass** (14 Dec 2026, after undo/redo was added; 6
 | Blink | Baseline 500 ms, delay edit, rewiring, serial removal, stop |
 | Run controls (`test/controls.test.mjs`) | Pause runs no cycles and schedules no frames; resume runs only the time since resuming (5 s paused → no jump); stop/start or pause/resume before the next frame never runs two frame loops (time stays at 1×). Reset: Blink prints `Blink started` again from 0 ms and blinks at 500 ms with the circuit from when Run was pressed (later edits ignored), the old run is stopped; the Electronic Safe locked with `4321` is still locked after a reset (servo 20°) and opens with `4321`, while a fresh Run starts unlocked (EEPROM); the DS1307 reads the same time just after a reset, keeps its RAM, and its next second ticks on time; a block written to the microSD card is still there |
 | Undo / redo (`test/history.test.mjs`) | Undo back to the start and redo forward; a new change drops the redo steps; a part added and then placed is one step; typed edits in a row are one step (a new one after a canvas change or an undo); 100 steps kept; reset. Descriptions on Blink's circuit: a part with a wire added, a part deleted with its wires, moved, rotated, a property, a wire colour, a board swap with a dropped wire, several changes at once, many parts, broken JSON |
-| Wiring check (`test/wiring.test.mjs`) | All 10 example circuits, a new Uno/Nano/Mega project and the sandbox check's circuit: no errors or warnings (only Blink and Simon get the LED-resistor tip); broken diagrams never throw. Each rule on a circuit that breaks it and one that doesn't: 5V/3.3V to GND and 3.3V to 5V (with the wires to mark), through a button's joined legs; a button, slide switch, key or joystick press that shorts the supply (a slide switch between 5V and GND is fine); reversed supply (error for an HC-SR04, warning for NTC/PIR/joystick, nothing for pots); no power or ground, power from a pin, through a power switch or a resistor, chained from part to part; required pins; LEDs, RGB LEDs (common anode and cathode), bar graph and 7-segment commons the wrong way round, through a resistor; a button wired on one side; 74HC595 OE/MR; analog outputs on digital pins (Uno, Nano, Mega ranges), a Nano's A6/A7; I2C and SPI pins with swaps named; Arduino pins joined (A4 and its twin SDA header are one pin); RESET to GND |
+| Wiring check (`test/wiring.test.mjs`) | All 10 example circuits, a new Uno/Nano/Mega project and the sandbox check's circuit: no errors or warnings (only Blink and Simon get the LED-resistor tip); broken diagrams never throw. Each rule on a circuit that breaks it and one that doesn't: 5V/3.3V to GND and 3.3V to 5V (with the wires to mark), through a button's joined legs; a button, slide switch, key or joystick press that shorts the supply (a slide switch between 5V and GND is fine); reversed supply (error for an HC-SR04, warning for NTC/PIR/joystick, nothing for pots); no power or ground, power from a pin, through a power switch or a resistor, chained from part to part; required pins; LEDs, RGB LEDs (common anode and cathode), bar graph and 7-segment commons the wrong way round, through a resistor; an LED's resistor value: 1 MΩ won't light it (either side, written with commas, two resistors adding up, through a button, an RGB colour, a bar segment), 10 kΩ dim, 2.2 kΩ dim for blue but not red, 47 Ω too much current (pin or 5V named), 150 Ω–1 kΩ fine; a button wired on one side; 74HC595 OE/MR; analog outputs on digital pins (Uno, Nano, Mega ranges), a Nano's A6/A7; I2C and SPI pins with swaps named; Arduino pins joined (A4 and its twin SDA header are one pin); RESET to GND |
 | Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive, a pot with VCC and GND swapped reads from the other end (767 at 256); LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
 | Blocks (`test/blocks.test.mjs`) | Every toolbox block loads; the new-project blocks blink pin 13 (sampled mid-period: on, off, on, off); pin drop-downs follow the board and keep a saved pin the board lacks. A block program of variables, maths, text, loops, conditions and functions prints `55`, `3.50` (average(3, 4)), `Hi Ann`, `3`, `2`, `60000`, `3.50` (7 ÷ 2), `xxx`, `true`, `same`, `true`, `3`, `100`, `45`, `321` (counting down), a random 1–6 and `127` (map); variables are declared `float`/`String`/`bool`/`long` as expected. Button + potentiometer + PWM LED: "wait until" holds until the button is pressed, the LED's brightness follows map(767) = 191, and goes off on release. Components: servo at 45°, `Hi blocks` and `440` on the I2C LCD, NeoPixel ring LED 1 green and LED 3 (10, 20, 30), DHT22 `T=24.00 H=40.00`, HC-SR04 `D=100` (±1 cm), buzzer at 440 Hz. Each program is generated by the same code as the browser, compiled with arduino-cli and run |
 | Online compiler (`test/compile-service.test.mjs`) | The service started as its own process: `/health`; the CORS preflight is answered for the allowed page only (another page gets 403 and no CORS header); a sketch compiles to HEX with the page's CORS header; a compile error comes back with the user's file name (`my.ino:1:…: error: 'nope' was not declared`); another page, an unknown board, 700 KB and non-JSON are refused (403, 400, 413, 415); the 5th compile within the limit of 4 gets 429. arduino-cli keeps only paths and Arduino settings from the environment (tokens and service variables removed) |
-| Models | Netlist drive/pull-up/resistor rules, diagram warnings, HEX checksum, HD44780 4-bit protocol, DS1307 BCD + rollover, 74HC595 function table |
+| Models | Netlist drive/pull-up/resistor rules, a net's source (voltage behind a resistance: through 1 MΩ, a divider, INPUT_PULLUP), resistor values (`4.7k`, `1M`, `1,000,000`), LED current and brightness; on an emulated Uno (hand-assembled firmware, no compiler): LEDs through 220 Ω, 1 kΩ, 10 kΩ, 1 MΩ (anode or cathode side), blue, none; INPUT_PULLUP glows faintly; a potentiometer dims an LED, also without a logic level change; RGB colours through 220 Ω, 10 kΩ, 1 MΩ; diagram warnings, HEX checksum, HD44780 4-bit protocol, DS1307 BCD + rollover, 74HC595 function table |
 
 Sandbox (`check:sandbox`): **20/20 pass** (13 Dec 2026), no console errors. New project dialog
 (Uno), palette search and add, 8 wires drawn by clicking pins (while wiring, "pot1: SIG isn't
@@ -505,6 +508,13 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
   voltage when the conversion starts: a driven net gives its voltage, an
   undriven one the resistor divider to its driven neighbours (and the internal
   pull-up, ~35 kΩ). A floating input reads a random stray voltage.
+- LEDs (single, RGB, bar graph) light from their current (`frontend/src/sim/led.mjs`): each leg's net
+  gives its source, a voltage behind a resistance (a driven net is 0 Ω; through a resistor it is that
+  resistor; INPUT_PULLUP is ~35 kΩ), and I = (V_anode − V_cathode − Vf) / (R_anode + R_cathode), with Vf
+  from the LED's colour (red 2.0 V … blue/white 3.1 V). Brightness is √(I / 8 mA), capped at 1, times the
+  lit time; under 10 µA the LED is off. From a 5 V pin a red LED gets ~14 mA through 220 Ω (full), 3 mA
+  through 1 kΩ (0.6), 0.3 mA through 10 kΩ (0.2) and 3 µA through 1 MΩ (off). A potentiometer's wiper
+  dims an LED through its resistor.
 - Displays are judged the way the eye sees them: each LED and segment tracks
   how long it was lit over the last 40 ms, so multiplexed digits and PWM work.
   A light that switched only once in that window shows its new state at once,
@@ -588,8 +598,10 @@ before integrating, per the working guidelines.
 - Parts: see the [parts table](#parts). Not modelled yet: stepper motors, IR remote/receiver, MPU6050, HX711,
   sound/gas/flame sensor modules, ESP32 and other non-AVR boards.
 - Analog values are solved one level deep: a divider between driven nets works, a chain of resistors
-  between undriven nets does not. Resistor values only matter for analog readings (digitally a resistor
-  passes a level, as before). LED current and brightness don't depend on the resistor.
+  between undriven nets does not, so an LED behind two resistors in a chain stays dark. Digitally a resistor
+  passes a level whatever its value; its value sets analog readings and LED current. Each LED works out
+  its own current, so two LEDs sharing one resistor each look as bright as one alone. 7-segment displays
+  don't use resistor values yet. The 3.3V pin counts as 5 V for LEDs in the simulation (not in the wiring check).
 - The tilt switch (OUT high while tilted) and the LDR module's DO (low when lit, threshold 2.5 V by
   default) are own models: the modules' behaviour isn't specified in a datasheet.
 - Sandbox: canvas edits have no undo (diagram.json's editor tab has), one board per circuit, and the
@@ -602,9 +614,9 @@ before integrating, per the working guidelines.
   `diagram.json` are not used). Rotation is in steps of 90°.
 - Circuit edits apply on the next Run; the canvas can be edited only while stopped.
 - The wiring check reads the circuit, not the sketch. A pin wired straight to GND is a button input with
-  `INPUT_PULLUP`, but a short if the sketch sets it HIGH as an output, so it isn't flagged. It doesn't
-  work out currents (only the missing-resistor tip), and it follows resistors and switches only to find
-  power and an LED's direction.
+  `INPUT_PULLUP`, but a short if the sketch sets it HIGH as an output, so it isn't flagged. It works out
+  currents only for LEDs (the resistor in series, with switches taken as pressed), and it follows
+  resistors and switches only to find power and an LED's direction.
 - Reset: displays (LCD, OLED, TFT, 7-segment) go blank at once and parts other than the EEPROM, DS1307
   and microSD card start afresh. A real display keeps its picture until the sketch clears it, and a
   real part keeps whatever state it had. Pause has no single-step or breakpoints yet (debug tools are CTO-22).

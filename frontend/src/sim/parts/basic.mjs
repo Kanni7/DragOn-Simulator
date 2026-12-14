@@ -1,12 +1,19 @@
 // LEDs, push buttons, buzzers, servos, keypads and the board's own LEDs.
 
+import { forwardVolts, ledAmps, ledBrightness, LED_MIN_AMPS } from '../led.mjs';
+
 const isDriven = (level) => level === 'high' || level === 'low';
 
+// Lit while enough current flows from A to C (led.mjs): through a large resistor, or
+// from a pin left as INPUT_PULLUP, it is dim or stays dark, as on a real board.
+// Brightness is that current's brightness times the lit time, so PWM dims it too.
 export class Led {
   static pins = ['A', 'C'];
 
   constructor(ctx) {
     this.ctx = ctx;
+    this.vf = forwardVolts(ctx.attrs.color);
+    this.amps = 0;            // the current while lit
   }
 
   attach() {
@@ -17,7 +24,9 @@ export class Led {
   }
 
   update() {
-    const on = this.ctx.level('A') === 'high' && this.ctx.level('C') === 'low';
+    const amps = ledAmps(this.ctx, 'A', 'C', this.vf);
+    const on = amps >= LED_MIN_AMPS;
+    if (on) this.amps = amps;
     if (on !== this.light.on) {
       this.light.set(on);
       this.ctx.emit('led', on);
@@ -25,8 +34,10 @@ export class Led {
   }
 
   state(windowCycles) {
+    // A voltage can change without a logic level changing (a potentiometer's wiper).
+    this.update();
     const duty = this.light.duty(windowCycles);
-    return { on: duty > 0.01, brightness: Math.min(1, duty * 1.2) };
+    return { on: duty > 0.01, brightness: Math.min(1, duty * 1.2) * ledBrightness(this.amps) };
   }
 }
 

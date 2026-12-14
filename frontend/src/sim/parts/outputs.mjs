@@ -1,17 +1,21 @@
 // Output parts for free-form circuits: RGB LED, 10-segment LED bar graph and
 // WS2812 ("NeoPixel") LEDs, rings and matrices.
 
+import { forwardVolts, ledAmps, ledBrightness, LED_MIN_AMPS, RGB_FORWARD_VOLTS } from '../led.mjs';
+
 // ---------------------------------------------------------------- RGB LED
 
 // Common cathode (default) or common anode ("common": "anode") RGB LED.
-// Each colour is lit while its pin and COM are driven the right way round;
-// brightness is the lit time over the frame, so analogWrite() PWM dims it.
+// Each colour is lit while enough current flows between its pin and COM (led.mjs),
+// so a large resistor dims it or keeps it dark; brightness is that times the lit
+// time over the frame, so analogWrite() PWM dims it too.
 export class RgbLed {
   static pins = ['R', 'COM', 'G', 'B'];
 
   constructor(ctx) {
     this.ctx = ctx;
     this.anode = String(ctx.attrs.common ?? 'cathode') === 'anode';
+    this.amps = { R: 0, G: 0, B: 0 };      // each colour's current while lit
   }
 
   attach() {
@@ -21,23 +25,24 @@ export class RgbLed {
   }
 
   update() {
-    const com = this.ctx.level('COM');
     for (const pin of ['R', 'G', 'B']) {
-      const level = this.ctx.level(pin);
-      const on = this.anode ? com === 'high' && level === 'low' : com === 'low' && level === 'high';
+      const amps = this.anode ? ledAmps(this.ctx, 'COM', pin, RGB_FORWARD_VOLTS[pin]) : ledAmps(this.ctx, pin, 'COM', RGB_FORWARD_VOLTS[pin]);
+      const on = amps >= LED_MIN_AMPS;
+      if (on) this.amps[pin] = amps;
       this.lights[pin].set(on);
     }
   }
 
   state(windowCycles) {
-    const v = (pin) => Math.min(1, this.lights[pin].duty(windowCycles) * 1.1);
+    this.update();      // a voltage can change without a logic level changing
+    const v = (pin) => Math.min(1, this.lights[pin].duty(windowCycles) * 1.1) * ledBrightness(this.amps[pin]);
     return { r: v('R'), g: v('G'), b: v('B') };
   }
 }
 
 // ---------------------------------------------------------------- LED bar graph
 
-// 10 LEDs: segment n lights while An is high and Cn is low.
+// 10 LEDs: segment n lights while enough current flows from An to Cn (led.mjs).
 export class LedBarGraph {
   static pins = [
     'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10',
@@ -46,19 +51,24 @@ export class LedBarGraph {
 
   constructor(ctx) {
     this.ctx = ctx;
+    this.vf = forwardVolts(ctx.attrs.color);
   }
 
   attach() {
     this.lights = Array.from({ length: 10 }, () => this.ctx.tracker());
     for (let i = 1; i <= 10; i++) {
-      const update = () => this.lights[i - 1].set(this.ctx.level(`A${i}`) === 'high' && this.ctx.level(`C${i}`) === 'low');
-      this.ctx.watch(`A${i}`, update);
-      this.ctx.watch(`C${i}`, update);
-      update();
+      this.ctx.watch(`A${i}`, () => this.update(i));
+      this.ctx.watch(`C${i}`, () => this.update(i));
+      this.update(i);
     }
   }
 
+  update(i) {
+    this.lights[i - 1].set(ledAmps(this.ctx, `A${i}`, `C${i}`, this.vf) >= LED_MIN_AMPS);
+  }
+
   state(windowCycles) {
+    for (let i = 1; i <= 10; i++) this.update(i);
     return { values: this.lights.map((l) => (l.duty(windowCycles) > 0.05 ? 1 : 0)) };
   }
 }

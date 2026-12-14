@@ -202,6 +202,8 @@ export class Simulation {
       level: (pin) => sim.net.level(sim.net.netOf(endpoint(pin))),
       // Analog voltage on a pin (null when it floats).
       voltage: (pin) => sim.net.voltage(sim.net.netOf(endpoint(pin))),
+      // What drives a pin: { volts, ohms } (a voltage behind a resistance), or null when it floats.
+      source: (pin) => sim.net.source(sim.net.netOf(endpoint(pin))),
       watch: (pin, cb) => sim.net.watch(sim.net.netOf(endpoint(pin)), cb),
       drive: (pin, level) => sim.net.setDriver(sim.net.netOf(endpoint(pin)), `part:${part.id}:${pin}`, level),
       onI2CBus: (sda, scl) => {
