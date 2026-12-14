@@ -146,6 +146,15 @@ an edited file's tab shows a dot.
   wheel to zoom; **+** adds a part; click a pin, then another pin, to add a
   wire (Esc cancels); click a part or wire and press **Delete**; **R** rotates
   the selected part. Every change is written into `diagram.json`.
+- **Undo / redo** for the circuit: the two arrows at the top right of the canvas, or
+  **Ctrl+Z** and **Ctrl+Y** (or Ctrl+Shift+Z). Each action is one step: adding a part
+  (from ＋ or dragged in), moving, wiring, rotating, deleting a part with its wires, a
+  property, a wire colour, a board swap. Edits typed into `diagram.json` count too
+  (typing in a row is one step). Hover an arrow to see what it will undo or redo; the
+  status line says what was undone. The last 100 steps are kept, per project, until the
+  project is closed or its files are reset. In the code editor, Ctrl+Z is the editor's
+  own undo (per file), and in a blocks project the blocks keep theirs. While the
+  simulation runs the arrows give way to the time; stop it to undo.
 - **Description** shows the project's details and README.
 - The DS1307 starts at your computer's time. EEPROM starts blank (0xFF) on every run (▶), and keeps
   its contents on Reset.
@@ -385,7 +394,7 @@ folder (see the top of `frontend/scripts/sandbox-check.mjs`).
 
 ### Results (9 Dec 2026, Windows 11, Node 24.14, arduino-cli 1.6.0, arduino:avr 1.8.8)
 
-Headless (`npm test`): **68/68 pass** (13 Dec 2026, after the wiring check was added; 53/53 after Pause/Reset; 46/46 on 9 Dec). The table lists the main checks; the projects from the Wokwi zips
+Headless (`npm test`): **72/72 pass** (14 Dec 2026, after undo/redo was added; 68/68 after the wiring check; 53/53 after Pause/Reset; 46/46 on 9 Dec). The table lists the main checks; the projects from the Wokwi zips
 (Mini Piano, LED Matrix Tunnel, Pong, Dino, 32 Servos, Mega) have their own tests in `test/featured.test.mjs`,
 `test/mega.test.mjs` and `test/projects.test.mjs`.
 
@@ -399,6 +408,7 @@ Headless (`npm test`): **68/68 pass** (13 Dec 2026, after the wiring check was a
 | Calculator, Breakout & Icon editor | Every SD-card file reads back byte-for-byte from the FAT16 image; lilOS boots to the home screen with its three icons loaded from the card; tapping the calculator icon opens it and `2 Enter 3 +` shows exactly the same pixels as `5 Enter`; Breakout's paddle follows the finger (x = 190, then 40); the icon editor opens with its toolbar and writes its working file to the card |
 | Blink | Baseline 500 ms, delay edit, rewiring, serial removal, stop |
 | Run controls (`test/controls.test.mjs`) | Pause runs no cycles and schedules no frames; resume runs only the time since resuming (5 s paused → no jump); stop/start or pause/resume before the next frame never runs two frame loops (time stays at 1×). Reset: Blink prints `Blink started` again from 0 ms and blinks at 500 ms with the circuit from when Run was pressed (later edits ignored), the old run is stopped; the Electronic Safe locked with `4321` is still locked after a reset (servo 20°) and opens with `4321`, while a fresh Run starts unlocked (EEPROM); the DS1307 reads the same time just after a reset, keeps its RAM, and its next second ticks on time; a block written to the microSD card is still there |
+| Undo / redo (`test/history.test.mjs`) | Undo back to the start and redo forward; a new change drops the redo steps; a part added and then placed is one step; typed edits in a row are one step (a new one after a canvas change or an undo); 100 steps kept; reset. Descriptions on Blink's circuit: a part with a wire added, a part deleted with its wires, moved, rotated, a property, a wire colour, a board swap with a dropped wire, several changes at once, many parts, broken JSON |
 | Wiring check (`test/wiring.test.mjs`) | All 10 example circuits, a new Uno/Nano/Mega project and the sandbox check's circuit: no errors or warnings (only Blink and Simon get the LED-resistor tip); broken diagrams never throw. Each rule on a circuit that breaks it and one that doesn't: 5V/3.3V to GND and 3.3V to 5V (with the wires to mark), through a button's joined legs; a button, slide switch, key or joystick press that shorts the supply (a slide switch between 5V and GND is fine); reversed supply (error for an HC-SR04, warning for NTC/PIR/joystick, nothing for pots); no power or ground, power from a pin, through a power switch or a resistor, chained from part to part; required pins; LEDs, RGB LEDs (common anode and cathode), bar graph and 7-segment commons the wrong way round, through a resistor; a button wired on one side; 74HC595 OE/MR; analog outputs on digital pins (Uno, Nano, Mega ranges), a Nano's A6/A7; I2C and SPI pins with swaps named; Arduino pins joined (A4 and its twin SDA header are one pin); RESET to GND |
 | Sandbox parts (`test/parts.test.mjs`) | Real sketches on an Uno: pot/slide pot/joystick `analogRead()` (0, 512, 1023), joystick button; 10k/4.7k divider reads 327, unpowered pot doesn't drive, a pot with VCC and GND swapped reads from the other end (767 at 256); LDR and NTC give back 500 lux / 24 °C, then 5 lux / 60 °C, LDR DO; HC-SR04 `pulseIn` gives 100 cm then 25 cm; DHT22 via the Adafruit DHT library gives 24 °C / 40 %, then −7.5 °C / 82.3 %; `LiquidCrystal_I2C` text on an I2C 16x2 and a 20x4 in parallel mode (rows 3-4); `Adafruit_NeoPixel` colours on a 4-LED ring and the 5th passed to a chained NeoPixel; RGB LED PWM duty, bar graph, slide and DIP switch, PIR delay, tilt switch |
 | Blocks (`test/blocks.test.mjs`) | Every toolbox block loads; the new-project blocks blink pin 13 (sampled mid-period: on, off, on, off); pin drop-downs follow the board and keep a saved pin the board lacks. A block program of variables, maths, text, loops, conditions and functions prints `55`, `3.50` (average(3, 4)), `Hi Ann`, `3`, `2`, `60000`, `3.50` (7 ÷ 2), `xxx`, `true`, `same`, `true`, `3`, `100`, `45`, `321` (counting down), a random 1–6 and `127` (map); variables are declared `float`/`String`/`bool`/`long` as expected. Button + potentiometer + PWM LED: "wait until" holds until the button is pressed, the LED's brightness follows map(767) = 191, and goes off on release. Components: servo at 45°, `Hi blocks` and `440` on the I2C LCD, NeoPixel ring LED 1 green and LED 3 (10, 20, 30), DHT22 `T=24.00 H=40.00`, HC-SR04 `D=100` (±1 cm), buzzer at 440 Hz. Each program is generated by the same code as the browser, compiled with arduino-cli and run |
@@ -423,7 +433,7 @@ Launch runs it (Terminal shows `Hello!`, the board's L LED blinks); after a page
 reload the same blocks and code come back with nothing unsaved; convert to text
 code and back. All three test projects deleted.
 
-Browser (`check:browser`): **14/14 pass** (14 Dec 2026), no console errors. Checks the
+Browser (`check:browser`): **15/15 pass** (14 Dec 2026), no console errors. Checks the
 layout (tabs, dark editor with syntax colours, round ▶ + ⋮ buttons, dark
 canvas, nothing shown before Run) and the Description and Library Manager tabs.
 Simon is played with mouse clicks and then the keyboard while the score digits
@@ -438,7 +448,12 @@ resumed (time carries on without a jump) and paused/resumed with Ctrl+.; Reset, 
 Uno's own reset button (held: time frozen) each print `Blink started` again from 0 s; with the code
 edited, Reset says it still runs the code from Run; Stop hides Pause and Reset; the ⋮ menu opens
 under its button. Switching projects stops the running one. ⋮ → *Features & updates* opens the
-features page in a new tab, newest first, and *By area* regroups the same features. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
+features page in a new tab, newest first, and *By area* regroups the same features. Undo/redo on
+Blink: a mouse drag and R are two steps, undone with Ctrl+Z and the undo button (back to the original
+`diagram.json`, the LED still selected) and redone with Ctrl+Y and Ctrl+Shift+Z; a deleted LED comes
+back with both wires; a resistor added from ＋ is one step; a colour typed into `diagram.json` is
+undone from the circuit; Ctrl+Z in the code editor undoes the typing, not the circuit; while running
+the arrows are hidden and Ctrl+Z says to stop first; resetting the files clears the history. Screenshots are in [`docs/screenshots/`](docs/screenshots/).
 
 Online version (`check:static`): **11/11 pass** without an online compiler (14 Dec 2026) and
 **11/11** with one (the local compile service; last run before the features step was added), no console errors, and the page
@@ -451,7 +466,7 @@ Launch runs its starter blocks (the L LED blinks); a new code project prints
 `Hello from the REL Simulator!`; after a reload both projects and the blocks come
 back; Library Manager lists 16 libraries; both projects are deleted; the features page opens from ⋮.
 
-Phone (`check:phone`): **19/19 pass** (14 Dec 2026), no console errors. Emulated iPhone 13 and Pixel 7
+Phone (`check:phone`): **25/25 pass** (14 Dec 2026), no console errors. Emulated iPhone 13 and Pixel 7
 in headless Microsoft Edge, with real touch events: the circuit fills the screen with no sideways
 scrolling; the Code tab shows the editor full width and Run there switches to the circuit and
 runs; one finger pans, a two-finger pinch zooms 0.63 → 2.65; the Description fits. In a new code
@@ -462,7 +477,9 @@ categories with the Code Panel closed and the tab named Blocks; Run makes the L 
 Simon runs, Pause and Reset show in the circuit toolbar and taps pause, resume and reset it; on a
 320 px phone the time moves below the buttons instead of under ⋮. No page
 overflow at 320×568, 744×1133 (phone layout), 844×390, 800×1000 and 1366×768 (two panes). The features
-page fits a 320 px phone in one column, by date and by area.
+page fits a 320 px phone in one column, by date and by area. After a finger drag, taps on the undo
+arrow undo the drag and then the wire, and redo puts the wire back; at all five sizes the arrows sit at
+the top right of the circuit, clear of ＋ and ⋮.
 
 Performance: compiles take 1.5–5 s (cached per project). The browser holds
 100% real-time speed.
@@ -512,6 +529,7 @@ diagram.json ──▶ netlist (wires, switches, resistors)         ▼
 | `backend/my-projects/` | your own sandbox projects (git-ignored) |
 | `frontend/src/sim/parts/inputs.mjs`, `outputs.mjs` | sandbox parts: potentiometers, joystick, switches, LDR, NTC, DHT22, HC-SR04, PIR, tilt; RGB LED, bar graph, NeoPixels |
 | `frontend/web/catalog.mjs` | parts palette, editable properties, live sensor controls, new-project template |
+| `frontend/web/circuit-history.mjs` | undo / redo for the circuit: the history of `diagram.json` texts and the few words that describe each step |
 | `frontend/src/blocks/blocks.mjs`, `generator.mjs` | the Arduino blocks, toolbox and pin lists; blocks → Arduino C++ (shared by browser and tests) |
 | `frontend/web/blocks-editor.mjs` | the blocks editor (Blockly workspace, Launch bar, Code Panel); a separate chunk in `frontend/web/dist/chunks/`, loaded only for blocks projects |
 | `frontend/web/backend.mjs` | where projects come from and how sketches compile: the local server, or (online demo) static files, firmware built in advance and the browser's storage |
@@ -593,5 +611,7 @@ before integrating, per the working guidelines.
 - Phones: checked in emulated phones (Edge's mobile emulation with touch events), not yet on a real iPhone
   or Android phone. Dragging a part from the ＋ list onto the canvas needs a mouse (a tap adds it in the
   middle of the view). Keyboard shortcuts (R, Delete, the Simon/Safe keys) need a keyboard; on a phone,
-  tap the parts and use the properties sheet's Rotate and Delete.
+  tap the parts and use the properties sheet's Rotate and Delete, and the arrows to undo and redo. In the
+  emulation, a finger lifted while still moving fast (a flick) starts a fling, and the browser swallows the
+  next tap on any button to stop it; a drag that rests before lifting doesn't. Not yet seen on a real phone.
 - All nine projects from the Wokwi zips run here; Blink is our own example.

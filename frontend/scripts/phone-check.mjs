@@ -56,9 +56,12 @@ async function phonePage(device) {
   return {
     context, page, touch, until,
     tap: async (x, y) => { await touch('touchStart', [[x, y]]); await touch('touchEnd', []); },
+    // The finger rests a moment before lifting, as when placing a part. Lifted at full speed it
+    // would start a fling, and the browser swallows the next tap to stop it (on any button).
     drag: async (x, y, dx, dy) => {
       await touch('touchStart', [[x, y]]);
       for (let i = 1; i <= 6; i++) await touch('touchMove', [[x + (dx * i) / 6, y + (dy * i) / 6]]);
+      await page.waitForTimeout(150);
       await touch('touchEnd', []);
     },
     status: () => page.textContent('#phone-status'),
@@ -213,6 +216,23 @@ async function phonePage(device) {
     if (after === left) throw new Error(`still at ${left}`);
     return `left ${left} → ${after}`;
   });
+  await check('Undo and redo with taps: the drag, then the wire; redo puts the wire back', async () => {
+    const left = () => page.evaluate(() => document.querySelector('#parts > *[data-part-id="led1"]').style.left);
+    const expect = async (want) => {
+      await p.until((w) => document.getElementById('status').textContent === w, want, 5000).catch(() => {});
+      const s = await p.status();
+      if (s !== want) throw new Error(`status "${s}", wanted "${want}"`);
+    };
+    const dragged = await left();
+    await page.tap('#undo');
+    await expect('Undone: moved led1');
+    if ((await left()) === dragged) throw new Error('the LED did not move back');
+    await page.tap('#undo');
+    await expect(`Undone: added the wire ${anode} → uno:13`);
+    await page.tap('#redo');
+    await expect(`Redone: added the wire ${anode} → uno:13`);
+    return p.status();
+  });
   await p.context.close();
 }
 
@@ -271,6 +291,13 @@ for (const [name, viewport, phone] of [
     if (m.scrollW > m.w || m.scrollH > m.h) throw new Error(`page overflows: ${JSON.stringify(m)}`);
     if (m.bar !== phone) throw new Error(`phone bar ${m.bar}`);
     if (m.select > m.w) throw new Error(`project drop-down cut off at ${m.select}px`);
+  });
+  await check(`${name}: undo and redo sit at the top right of the circuit, clear of ＋ and ⋮`, async () => {
+    const r = await page.evaluate(() => ['history', 'add', 'more', 'canvas'].map((id) => document.getElementById(id).getBoundingClientRect().toJSON()));
+    const [h, add, more, canvas] = r;
+    for (const b of [add, more]) if (b.left < h.right && h.left < b.right && b.top < h.bottom && h.top < b.bottom) throw new Error(JSON.stringify(r));
+    if (h.right > canvas.right || h.top < canvas.top || h.width < 80) throw new Error(`undo/redo at ${JSON.stringify(h)} in ${JSON.stringify(canvas)}`);
+    return `${Math.round(h.width)}px wide, ${Math.round(h.left - more.right)}px right of ⋮`;
   });
   if (viewport.width <= 380) {
     await check(`${name}: while running, the circuit buttons and the time don't overlap`, async () => {

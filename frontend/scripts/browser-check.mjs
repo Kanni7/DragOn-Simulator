@@ -593,6 +593,114 @@ await check('Circuit editing: drag, add part, wire two pins, rotate, delete — 
   return `LED dragged left ${leftBefore} → ${moved.left}; resistor added, wired, rotated, deleted; files reset`;
 });
 
+await check('Undo / redo on the circuit: buttons, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z, one step per action, typed diagram.json edits, the code editor keeps its own undo, hidden while running', async () => {
+  await open('blink');
+  const state = () => page.evaluate(() => ({
+    undo: !document.getElementById('undo').disabled, redo: !document.getElementById('redo').disabled,
+    undoTitle: document.getElementById('undo').title, hidden: document.getElementById('history').hidden,
+    status: document.getElementById('status').textContent,
+  }));
+  const led = async () => JSON.parse((await diagramText()) ?? 'null')?.parts.find((p) => p.id === 'led1') ?? null;
+  const expect = async (want, what) => {
+    await until((w) => document.getElementById('status').textContent === w, want).catch(() => {});
+    const s = await state();
+    if (s.status !== want) throw new Error(`${what}: status "${s.status}", wanted "${want}"`);
+    return s;
+  };
+  let s = await state();
+  if (s.undo || s.redo || s.hidden) throw new Error(`at the start: ${JSON.stringify(s)}`);
+
+  // Drag the LED, rotate it with R: two steps.
+  const box = await page.locator('#parts wokwi-led').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 3, { steps: 6 });
+  await page.mouse.up();
+  const movedLeft = (await led()).left;
+  s = await state();
+  if (s.undoTitle !== 'Undo: moved led1 (Ctrl+Z)') throw new Error(`undo title "${s.undoTitle}"`);
+  await page.keyboard.press('r');
+  if ((await led()).rotate !== 90) throw new Error('R did not rotate');
+
+  await page.keyboard.press('Control+z');
+  await expect('Undone: rotated led1', 'Ctrl+Z');
+  let l = await led();
+  if (l.rotate || l.left !== movedLeft) throw new Error(`after one undo: ${JSON.stringify(l)}`);
+  if (await page.locator('#props').isHidden()) throw new Error('the LED lost its selection');
+  await page.click('#undo');
+  s = await expect('Undone: moved led1', 'the undo button');
+  if ((await diagramText()) !== null) throw new Error('not back to the original diagram.json');
+  if (s.undo || !s.redo) throw new Error(`buttons after undoing everything: ${JSON.stringify(s)}`);
+
+  await page.keyboard.press('Control+y');
+  await expect('Redone: moved led1', 'Ctrl+Y');
+  await page.keyboard.press('Control+Shift+z');
+  s = await expect('Redone: rotated led1', 'Ctrl+Shift+Z');
+  l = await led();
+  if (l.rotate !== 90 || l.left !== movedLeft || s.redo) throw new Error(`after redo: ${JSON.stringify(l)}, ${JSON.stringify(s)}`);
+
+  // Delete the LED with its wires, undo brings all three back.
+  await page.keyboard.press('Delete');
+  if (await led()) throw new Error('LED not deleted');
+  await page.keyboard.press('Control+z');
+  await expect('Undone: deleted led1 and 2 wires', 'undoing a delete');
+  if (!(await led()) || (await page.locator('#wires path.hit').count()) !== 2) throw new Error('LED or its wires not back');
+
+  // A part added from ＋ is one step, though it is written twice (added, then moved to a free spot).
+  await page.click('#add');
+  await page.click('#add-menu button:text-is("Resistor")');
+  await until(() => document.querySelector('#parts [data-part-id="r1"]'));
+  await page.keyboard.press('Control+z');
+  await expect('Undone: added r1', 'undoing an added part');
+  s = await state();
+  if (await page.locator('#parts [data-part-id="r1"]').count()) throw new Error('r1 still there');
+  const redoTitle = await page.getAttribute('#redo', 'title');
+  if (s.undoTitle !== 'Undo: rotated led1 (Ctrl+Z)' || redoTitle !== 'Redo: added r1 (Ctrl+Y)') throw new Error(`the part took two steps: "${s.undoTitle}" / "${redoTitle}"`);
+
+  // An edit typed into diagram.json is a step too; Ctrl+Z on the circuit undoes it.
+  await page.click('#file-tabs .tab[data-file="diagram.json"]');
+  await page.evaluate(() => {
+    const view = document.querySelector('#editor .cm-content').cmTile.root.view;
+    const at = view.state.doc.toString().indexOf('"red"');
+    view.dispatch({ changes: { from: at + 1, to: at + 4, insert: 'blue' } });
+  });
+  await until(() => document.querySelector('#parts wokwi-led').getAttribute('color') === 'blue');
+  const canvas = await page.locator('#canvas').boundingBox();
+  await page.mouse.click(canvas.x + canvas.width - 40, canvas.y + canvas.height / 2);
+  await page.keyboard.press('Control+z');
+  await expect('Undone: changed led1', 'undoing a typed edit');
+  if ((await page.getAttribute('#parts wokwi-led', 'color')) !== 'red' || !(await editorText()).includes('"red"')) throw new Error('colour not back in the circuit and diagram.json');
+
+  // In the code editor, Ctrl+Z is the editor's own undo, not the circuit's.
+  await page.click('#file-tabs .tab[data-file="blink.ino"]');
+  await page.click('#editor .cm-content');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('\n// undo me');
+  const circuitBefore = await diagramText();
+  const statusBefore = await status();
+  await page.keyboard.press('Control+z');
+  if ((await editorText()).includes('undo me')) throw new Error('Ctrl+Z in the editor did not undo the typing');
+  if ((await diagramText()) !== circuitBefore || (await status()) !== statusBefore) throw new Error(`Ctrl+Z in the editor changed the circuit: ${await status()}`);
+
+  // While it runs the buttons give way to the time, and Ctrl+Z leaves the circuit alone.
+  await run();
+  s = await state();
+  if (!s.hidden) throw new Error('undo/redo shown while running');
+  await page.mouse.click(canvas.x + canvas.width - 40, canvas.y + canvas.height / 2);
+  await page.keyboard.press('Control+z');
+  await expect('Stop the simulation to undo or redo circuit changes', 'Ctrl+Z while running');
+  if ((await diagramText()) !== circuitBefore) throw new Error('the circuit changed while running');
+  await page.click('#run');
+  await until(() => !document.getElementById('history').hidden);
+
+  await page.click('#file-menu-button');
+  await page.click('#file-menu [data-action="reset-files"]');
+  await until(() => !document.querySelector('#file-tabs .dot'));
+  s = await state();
+  if (s.undo || s.redo) throw new Error('history kept after resetting the files');
+  return 'move, rotate, delete (with wires), add from ＋ (one step), a typed edit; buttons and all three shortcuts; editor undo separate; hidden while running; cleared on reset';
+});
+
 await check('switching projects stops the running one', async () => {
   await run();
   await open('simon-with-score');

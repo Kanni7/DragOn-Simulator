@@ -13,6 +13,7 @@ import { parseDiagram } from '../src/sim/diagram.mjs';
 import { checkWiring } from '../src/sim/wiring.mjs';
 import { partPins } from '../src/sim/parts/index.mjs';
 import { CodeEditor } from './editor.mjs';
+import { CircuitHistory, describeChange } from './circuit-history.mjs';
 import { backend, compileUrl, isStatic } from './backend.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import {
@@ -28,7 +29,7 @@ const ui = {
   canvas: $('canvas'), world: $('world'), parts: $('parts'), wires: $('wires'), pins: $('pins'),
   run: $('run'), pause: $('pause'), reset: $('reset'), add: $('add'), more: $('more'), addMenu: $('add-menu'), moreMenu: $('more-menu'),
   simInfo: $('sim-info'), simTime: $('sim-time'), simSpeed: $('sim-speed'), overlay: $('overlay'),
-  warnings: $('warnings'),
+  warnings: $('warnings'), history: $('history'), undo: $('undo'), redo: $('redo'),
   monitor: $('monitor'), monitorTitle: $('monitor-title'), monitorClear: $('monitor-clear'), monitorClose: $('monitor-close'),
   serial: $('serial'), serialInput: $('serial-input'),
   partsSearch: $('parts-search'), partsList: $('parts-list'), props: $('props'), controls: $('controls'),
@@ -123,7 +124,7 @@ const editor = new CodeEditor(ui.editor, {
     updateEdited();
     if (name === DIAGRAM_FILE && !writingDiagram) {
       clearTimeout(diagramTimer);
-      diagramTimer = setTimeout(() => applyDiagram().catch(showError), 350);
+      diagramTimer = setTimeout(() => applyDiagram({ typed: true }).catch(showError), 350);
     }
   },
   onRun: () => toggleRun(),
@@ -490,6 +491,7 @@ async function openProject(kind, slug, { force = false } = {}) {
   selection = null;
   renderProps();
   view.auto = true;
+  resetCircuitHistory();
   await applyDiagram();
   if (token !== loadToken) return;
   setStatus(isStatic && kind === 'mine' ? (compileUrl ? 'Ready (online version: your projects are saved in this browser)' : 'Ready (online demo: saved in this browser; changed code runs only in the local version)')
@@ -824,6 +826,7 @@ async function resetFiles() {
   showFile(project.active);
   updateEdited();
   view.auto = true;
+  resetCircuitHistory();
   await applyDiagram();
   setStatus('Files reset to the original');
 }
@@ -1010,7 +1013,8 @@ function diagramWarnings() {
   return warnings;
 }
 
-async function applyDiagram() {
+async function applyDiagram({ typed = false } = {}) {
+  if (typed && circuitHistory.record(project.files[DIAGRAM_FILE], { typed: true })) updateHistoryButtons();
   try {
     diagram = JSON.parse(project.files[DIAGRAM_FILE]);
     if (!Array.isArray(diagram.parts)) diagram.parts = [];
@@ -1046,9 +1050,11 @@ function formatDiagram(d) {
   return `${lines.join('\n')}\n`;
 }
 
-// Canvas edits write diagram.json back (without re-reading it).
-function commitDiagram() {
+// Canvas edits write diagram.json back (without re-reading it). Each is one undo step;
+// amend folds a second write of the same action (a new part moved to a free spot) into it.
+function commitDiagram({ amend = false } = {}) {
   const text = formatDiagram(diagram);
+  if (circuitHistory.record(text, { amend })) updateHistoryButtons();
   project.files[DIAGRAM_FILE] = text;
   writingDiagram = true;
   editor.setText(DIAGRAM_FILE, text);
@@ -1058,6 +1064,56 @@ function commitDiagram() {
   renderWarnings(items);
   refreshBlockedStatus(items);
 }
+
+// ---- undo / redo for the circuit (canvas changes and edits typed into diagram.json)
+
+const circuitHistory = new CircuitHistory();
+let historyQueue = Promise.resolve();
+
+function resetCircuitHistory() {
+  circuitHistory.reset(project.files[DIAGRAM_FILE]);
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+  const { past, future, current } = circuitHistory;
+  ui.undo.disabled = !past.length;
+  ui.redo.disabled = !future.length;
+  ui.undo.title = past.length ? `Undo: ${describeChange(past.at(-1), current)} (Ctrl+Z)` : 'Undo (Ctrl+Z)';
+  ui.redo.title = future.length ? `Redo: ${describeChange(current, future.at(-1))} (Ctrl+Y)` : 'Redo (Ctrl+Y)';
+}
+
+// Steps run one after another, so holding Ctrl+Z walks back through the history.
+function stepCircuit(redo) {
+  historyQueue = historyQueue.then(() => applyStep(redo)).catch(showError);
+  return historyQueue;
+}
+
+async function applyStep(redo) {
+  if (!project) return;
+  if (sim || ui.run.classList.contains('busy')) { setStatus('Stop the simulation to undo or redo circuit changes'); return; }
+  // diagram.json typed but not applied yet: that is the latest change.
+  clearTimeout(diagramTimer);
+  circuitHistory.record(project.files[DIAGRAM_FILE], { typed: true });
+  const step = redo ? circuitHistory.redo() : circuitHistory.undo();
+  updateHistoryButtons();
+  if (!step) { setStatus(redo ? 'Nothing to redo' : 'Nothing to undo'); return; }
+  if (wiringFrom) cancelWire();
+  project.files[DIAGRAM_FILE] = step.text;
+  writingDiagram = true;
+  editor.setText(DIAGRAM_FILE, step.text);
+  writingDiagram = false;
+  updateEdited();
+  const keep = selection?.kind === 'part' ? selection.id : null;
+  selection = null;
+  await applyDiagram();
+  if (keep && diagram?.parts.some((p) => p.id === keep)) select({ kind: 'part', id: keep });
+  else renderProps();
+  setStatus(`${redo ? 'Redone' : 'Undone'}: ${describeChange(step.before, step.after)}`);
+}
+
+ui.undo.addEventListener('click', () => stepCircuit(false));
+ui.redo.addEventListener('click', () => stepCircuit(true));
 
 async function renderCircuit() {
   partEls.clear();
@@ -1635,7 +1691,7 @@ async function addPart(item, at) {
     part.top = Math.round(spot.y - elm.offsetHeight / 2);
     elm.style.left = `${part.left}px`;
     elm.style.top = `${part.top}px`;
-    commitDiagram();
+    commitDiagram({ amend: true });
     renderWires();
     renderPins();
     if (!inView(partBox(elm))) { view.auto = true; fitView(); }
@@ -1938,6 +1994,12 @@ document.addEventListener('keydown', (e) => {
   // Ctrl+. pauses / resumes, Ctrl+Shift+. resets (by key position: Shift+. is ">" on many layouts).
   if ((e.ctrlKey || e.metaKey) && e.code === 'Period' && sim) { e.preventDefault(); if (e.shiftKey) resetRun(); else togglePause(); return; }
   if (e.key === 'Escape') { closeMenus(); if (wiringFrom) cancelWire(); else select(null); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase()) && !isTyping(e)
+    && !e.target.closest?.('#blocks, .blocklyWidgetDiv, .blocklyDropDownDiv')) {
+    e.preventDefault();
+    stepCircuit(e.key.toLowerCase() === 'y' || e.shiftKey);
+    return;
+  }
   if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('#blocks, .blocklyWidgetDiv, .blocklyDropDownDiv') && !sim) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && selection && !sim) { e.preventDefault(); deleteSelection(); return; }
@@ -2298,6 +2360,7 @@ function setRunButton(state) {
   ui.phoneRun.querySelector('.phone-run-label').textContent = state === 'running' ? 'Stop' : state === 'busy' ? 'Compiling' : 'Run';
   ui.pause.hidden = state !== 'running';
   ui.reset.hidden = state !== 'running';
+  ui.history.hidden = state !== 'idle';
 }
 
 // Pause button and speed readout: "Paused", or the speed measured while running.

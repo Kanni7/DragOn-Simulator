@@ -84,6 +84,14 @@
         <aside id="props" class="props" aria-label="Properties" hidden></aside>
         <aside id="controls" class="props controls" aria-label="Part controls" hidden></aside>
 
+        <div id="history" class="history">
+          <button id="undo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6.5 4.5 11 9 15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 11h9.5a5 5 0 0 1 0 10H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button id="redo" type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 6.5l4.5 4.5-4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 11H9.5a5 5 0 0 0 0 10H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
         <div id="sim-info" class="sim-info" hidden>
           <span id="sim-time">00:00.000</span>
           <span id="sim-speed" class="speed">100%</span>

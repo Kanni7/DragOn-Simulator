@@ -143,6 +143,14 @@ button { font: inherit; touch-action: manipulation; }
   color: #e8e8e8; font: 14px Consolas, monospace; background: rgba(0, 0, 0, 0.35); padding: 5px 10px; border-radius: 6px;
 }
 .sim-info .speed { color: #9be39b; }
+/* Undo / redo for the circuit: top right while stopped (the time shows there while it runs). */
+.history { position: absolute; top: 14px; right: 16px; z-index: 5; display: flex; gap: 8px; }
+.history button {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; background: #e0e0e0; color: #333; cursor: pointer;
+  display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); transition: filter 0.15s, opacity 0.15s;
+}
+.history button:hover:not(:disabled) { filter: brightness(1.08); }
+.history button:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
 .sim-info .speed.slow { color: #ffcc66; }
 .sim-info .speed.paused { color: #8cc8ff; }
 .overlay {
@@ -417,6 +425,8 @@ button { font: inherit; touch-action: manipulation; }
   .menu button { padding: 11px 16px; font-size: 15px; }
   .parts-list button { padding: 9px 16px 9px 22px; }
   .sim-info { top: 12px; right: 10px; font-size: 13px; padding: 4px 8px; }
+  .history { top: 12px; right: 10px; }
+  .history button { width: 44px; height: 44px; }
   .overlay { top: 66px; max-width: calc(100% - 24px); text-align: center; }
   .warnings { left: 10px; right: 10px; }
 
